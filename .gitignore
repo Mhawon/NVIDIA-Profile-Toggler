@@ -1,19 +1,27 @@
-# Dependencies
-/bin/
-/obj/
+# Build outputs
+**/bin/
+**/obj/
 
-# User-specific files
+# Logs and crash dumps
+*.log
+debug_log.txt
+AVALONIA_FATAL_ERROR.txt
+
+# Local runtime config
+config.json
+
+# Local archives
+*.zip
+
+# IDE files
 *.user
 *.suo
-
-# Rider
 .idea/
+.vs/
 
-# Logs
-*.log
-AVALONIA_FATAL_ERROR.txt
-debug_log.txt
+# Local backups
+Backup/
 
-# Backup files
+# Editor backup files
 *.bak
 *.bqk

@@ -2,14 +2,15 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net6.0-windows</TargetFramework>
-    <AssemblyName>NVIDIA_Profil_Toogler</AssemblyName>
-    <RootNamespace>NVIDIA_Profil_Toogler</RootNamespace>
+    <AssemblyName>NVIDIA_Profile_Toggler</AssemblyName>
+    <RootNamespace>NVIDIA_Profile_Toggler</RootNamespace>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <Nullable>enable</Nullable>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <ApplicationIcon>Assets/ico.ico</ApplicationIcon>
     <UseWindowsForms>true</UseWindowsForms>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
   </PropertyGroup>
 
   <ItemGroup>

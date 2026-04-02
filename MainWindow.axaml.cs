@@ -14,15 +14,18 @@ using Avalonia.Platform;
 using System.Runtime.InteropServices;
 using Avalonia.Input;
 using System.Diagnostics;
+using Microsoft.Win32;
 using NvAPIWrapper; // Added this line
 using NvAPIWrapper.Display;
 
-namespace NVIDIA_Profil_Toogler
+namespace NVIDIA_Profile_Toggler
 {
     public partial class MainWindow : Window
     {
         private AppSettings _settings;
         private readonly string _configPath = Path.Combine(AppContext.BaseDirectory, "config.json");
+        private const string StartupRegistryPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        private const string StartupRegistryValueName = "NVIDIA Profile Toggler";
         private HotkeyService _hotkeyService = null!;
         private Dictionary<Guid, int> _hotkeyRegistrations = new Dictionary<Guid, int>();
         private Guid? _lastAppliedProfileId;
@@ -55,7 +58,7 @@ namespace NVIDIA_Profil_Toogler
         {
             DebugLogger.Log("MainWindow: Loaded event started.");
 
-            var mainContent = this.FindControl<DockPanel>("MainDockPanel");
+            var mainContent = this.FindControl<Border>("MainContentBorder");
             if (mainContent != null) mainContent.IsEnabled = false;
             this.Cursor = new Cursor(StandardCursorType.Wait);
 
@@ -194,7 +197,11 @@ namespace NVIDIA_Profil_Toogler
 
         private async void ExecuteHotkeyLogic(HotkeyBinding hotkeyBinding)
         {
-            if (!hotkeyBinding.TargetDisplays.Any())
+            var targetDisplays = hotkeyBinding.TargetDisplays.Any()
+                ? hotkeyBinding.TargetDisplays
+                : _settings.SelectedDisplays;
+
+            if (!targetDisplays.Any())
             {
                 DebugLogger.Log($"ExecuteHotkeyLogic: Hotkey '{hotkeyBinding.DisplayText}' has no target displays configured, aborting hotkey action.");
                 return;
@@ -222,7 +229,7 @@ namespace NVIDIA_Profil_Toogler
             if (profileToApply != null)
             {
                 DebugLogger.Log($"ExecuteHotkeyLogic: Applying profile '{profileToApply.Name}'.");
-                await ExecuteColorApplierProcess(profileToApply, hotkeyBinding.TargetDisplays);
+                await ExecuteColorApplierProcess(profileToApply, targetDisplays);
                 UpdateAppliedProfileIndicator(profileToApply.Id);
             }
         }
@@ -356,6 +363,37 @@ namespace NVIDIA_Profil_Toogler
             catch (Exception ex)
             {
                 DebugLogger.Log($"ERROR: Failed to save config file: {ex.ToString()}.");
+            }
+        }
+
+        private void ApplyStartupSetting()
+        {
+            if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            {
+                return;
+            }
+
+            using var runKey = Registry.CurrentUser.OpenSubKey(StartupRegistryPath, writable: true)
+                ?? throw new InvalidOperationException("Could not open the Windows startup registry key.");
+
+            if (_settings.StartWithWindows)
+            {
+                var executablePath = Environment.ProcessPath;
+                if (string.IsNullOrWhiteSpace(executablePath))
+                {
+                    throw new InvalidOperationException("Could not resolve the current executable path.");
+                }
+
+                runKey.SetValue(StartupRegistryValueName, $"\"{executablePath}\"");
+                DebugLogger.Log($"Configured Windows startup entry for '{executablePath}'.");
+            }
+            else
+            {
+                if (runKey.GetValue(StartupRegistryValueName) != null)
+                {
+                    runKey.DeleteValue(StartupRegistryValueName, false);
+                    DebugLogger.Log("Removed Windows startup entry.");
+                }
             }
         }
         
@@ -605,7 +643,20 @@ namespace NVIDIA_Profil_Toogler
                 }
             }
 
-            SaveConfiguration();
+            try
+            {
+                UpdateSettingsFromUi();
+                ApplyStartupSetting();
+                string json = JsonSerializer.Serialize(_settings, new JsonSerializerOptions { WriteIndented = true });
+                File.WriteAllText(_configPath, json);
+                DebugLogger.Log("MainWindow: Configuration saved successfully.");
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Log($"ERROR: Failed to save settings: {ex}");
+                await MessageBoxWindow.Show(this, "Settings Error", $"Failed to save settings: {ex.Message}");
+                return;
+            }
             
             var settingsPopup = this.FindControl<Popup>("SettingsPopup");
             if (settingsPopup != null)

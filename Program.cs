@@ -3,12 +3,12 @@ using System;
 using System.IO;
 using System.Threading;
 
-namespace NVIDIA_Profil_Toogler;
+namespace NVIDIA_Profile_Toggler;
 
 class Program
 {
     // A unique name for the mutex. A GUID is used to ensure it's unique across the system.
-    private const string AppMutexName = "NVIDIA_Profil_Toogler_Mutex_7E8F6A9D-4B8C-4D2E-9A1F-8C7D6E5B4A3C";
+    private const string AppMutexName = "NVIDIA_Profile_Toggler_Mutex_7E8F6A9D-4B8C-4D2E-9A1F-8C7D6E5B4A3C";
     private static Mutex? _appMutex;
 
     // Initialization code. Don't use any Avalonia, third-party APIs or any
@@ -22,7 +22,7 @@ class Program
         if (!createdNew)
         {
             // Another instance is already running.
-            DebugLogger.Log("NVIDIA Profil Toogler is already running. Exiting the new instance.");
+            DebugLogger.Log("NVIDIA Profile Toggler is already running. Exiting the new instance.");
             return; // Exit the application.
         }
         

@@ -8,7 +8,7 @@ using Key = Avalonia.Input.Key;
 using System.Collections.ObjectModel;
 using System.Text;
 
-namespace NVIDIA_Profil_Toogler
+namespace NVIDIA_Profile_Toggler
 {
     public class HotkeyDisplayItem
     {
@@ -17,6 +17,7 @@ namespace NVIDIA_Profil_Toogler
         public string Profile2Name { get; }
         public bool IsTwoProfileToggle { get; }
         public bool IsDirectSwitch { get; }
+        public bool HasTargetDisplays => Binding.TargetDisplays.Count > 0;
 
         public HotkeyDisplayItem(HotkeyBinding binding, List<Profile> allProfiles)
         {

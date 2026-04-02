@@ -1,7 +1,7 @@
 using Avalonia.Controls;
 using System.Threading.Tasks;
 
-namespace NVIDIA_Profil_Toogler
+namespace NVIDIA_Profile_Toggler
 {
     public partial class MessageBoxWindow : Window
     {

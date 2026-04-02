@@ -2,7 +2,7 @@ using Avalonia.Data.Converters;
 using System;
 using System.Globalization;
 
-namespace NVIDIA_Profil_Toogler
+namespace NVIDIA_Profile_Toggler
 {
     /// <summary>
     /// Converts between float values (0.0 - 1.0) and slider double values (0 - 100).

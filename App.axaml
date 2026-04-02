@@ -1,8 +1,8 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:local="using:NVIDIA_Profil_Toogler"
+             xmlns:local="using:NVIDIA_Profile_Toggler"
              xmlns:ac="using:Avalonia.Controls"
-             x:Class="NVIDIA_Profil_Toogler.App"
+             x:Class="NVIDIA_Profile_Toggler.App"
              RequestedThemeVariant="Dark">
     <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->
 

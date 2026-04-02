@@ -2,9 +2,9 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        xmlns:models="using:NVIDIA_Profil_Toogler"
+        xmlns:models="using:NVIDIA_Profile_Toggler"
         mc:Ignorable="d" d:DesignWidth="550" d:DesignHeight="450"
-        x:Class="NVIDIA_Profil_Toogler.HotkeySettingsWindow"
+        x:Class="NVIDIA_Profile_Toggler.HotkeySettingsWindow"
         Title="Hotkey Settings"
         WindowStartupLocation="CenterOwner"
         CanResize="False"
@@ -62,7 +62,7 @@
                                         <TextBlock Text="{Binding Profile2Name}" IsVisible="{Binding IsTwoProfileToggle}" />
                                     </StackPanel>
                                 </Border>
-                                <Border Background="#FF444444" CornerRadius="4" Padding="6,3" IsVisible="{Binding Binding.TargetDisplays.Count}">
+                                <Border Background="#FF444444" CornerRadius="4" Padding="6,3" IsVisible="{Binding HasTargetDisplays}">
                                     <StackPanel Orientation="Horizontal" Spacing="3">
                                         <TextBlock Text="🖥️" FontFamily="Segoe UI Emoji" />
                                         <TextBlock Text="{Binding Binding.TargetDisplays.Count, StringFormat='{}{0} Displays'}" />

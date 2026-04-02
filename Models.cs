@@ -2,9 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Text.Json.Serialization;
 using Avalonia.Input;
 
-namespace NVIDIA_Profil_Toogler
+namespace NVIDIA_Profile_Toggler
 {
     /// <summary>
     /// Represents a single, named display profile with all required settings.
@@ -101,6 +102,7 @@ namespace NVIDIA_Profil_Toogler
             }
         }
 
+        [JsonIgnore]
         public string Summary => $"🌈{Vibrance}  ☀️{Brightness:F2}  🌗{Contrast:F2}  ✨{Gamma:F2}";
 
         public override string ToString()
@@ -165,6 +167,7 @@ namespace NVIDIA_Profil_Toogler
 
         public List<string> TargetDisplays { get; set; } = new List<string>();
 
+        [JsonIgnore]
         public string DisplayText
         {
             get

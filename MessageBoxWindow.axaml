@@ -1,6 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        x:Class="NVIDIA_Profil_Toogler.MessageBoxWindow"
+        x:Class="NVIDIA_Profile_Toggler.MessageBoxWindow"
         Title="Message"
         SizeToContent="Height"
         Width="400"

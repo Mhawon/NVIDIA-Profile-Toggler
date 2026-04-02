@@ -3,7 +3,7 @@ using System.Collections.Concurrent;
 using System.Threading;
 using Avalonia.Threading;
 
-namespace NVIDIA_Profil_Toogler
+namespace NVIDIA_Profile_Toggler
 {
     public sealed class HotkeyService : IDisposable
     {

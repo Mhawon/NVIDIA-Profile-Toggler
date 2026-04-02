@@ -1,8 +1,18 @@
-# NVIDIA Profile Toogler
+<p align="center">
+  <img src="Assets/ico.ico" alt="NVIDIA Profile Toggler icon" width="96" />
+</p>
 
-NVIDIA Profile Toogler is a utility for Windows that allows you to create, manage, and quickly switch between different color profiles for your NVIDIA GPU using global hotkeys.
+<h1 align="center">NVIDIA Profile Toggler</h1>
 
-![image](https://i.imgur.com/14OLIsh.png)
+<p align="center">
+  A lightweight Windows utility to create, save, and switch NVIDIA color profiles with global hotkeys.
+</p>
+
+<p align="center">
+  <a href="https://github.com/Mhawon/NVIDIA-Profile-Toogler/releases">Download latest release</a>
+</p>
+
+![NVIDIA Profile Toggler screenshot](https://github.com/Mhawon/NVIDIA-Profile-Toogler/assets/62069239/651e065e-2b47-495c-a5b7-5a13349949d0)
 
 
 ## ✨ Features
@@ -27,7 +37,13 @@ NVIDIA Profile Toogler is a utility for Windows that allows you to create, manag
 1.  Go to the [Releases page](https://github.com/Mhawon/NVIDIA-Profile-Toogler/releases).
 2.  Download the `NVIDIA-Profile-Toogler.zip` file from the latest release.
 3.  Unzip the archive to a location of your choice.
-4.  Run `NVIDIA Profil Toogler.exe`.
+4.  Run `NVIDIA Profile Toggler.exe`.
+
+## 📦 Requirements
+
+- Windows
+- NVIDIA GPU
+- No separate .NET runtime installation required for the published build
 
 ## 🛠️ How to Use
 
@@ -42,13 +58,13 @@ If you want to build the project yourself, you'll need:
 
 - [.NET 6 SDK](https://dotnet.microsoft.com/download/dotnet/6.0) or later.
 
-To build the project, run the following command in the `Profils Toogler/NVCP_Avalonia` directory:
+To build the release package from the repository root, run:
 
 ```bash
-dotnet build -c Release
+./build.ps1
 ```
 
-The output will be in the `bin/Release/net6.0-windows` directory.
+This publishes the main app and bundles `ColorApplier` into `NVCP_Avalonia/bin/Release/net6.0-windows/publish/`.
 
 ## 🤝 Contributing
 

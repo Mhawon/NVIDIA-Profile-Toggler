@@ -1,7 +1,7 @@
 using System;
 using System.IO;
 
-namespace NVIDIA_Profil_Toogler
+namespace NVIDIA_Profile_Toggler
 {
     public static class DebugLogger
     {

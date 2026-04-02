@@ -12,7 +12,7 @@ using System.Reflection;
 using System.Text.Json;
 using System.Threading.Tasks;
 
-namespace NVIDIA_Profil_Toogler;
+namespace NVIDIA_Profile_Toggler;
 
 public partial class App : Application
 {
@@ -40,8 +40,8 @@ public partial class App : Application
             desktop.MainWindow = _mainWindow;
 
             _trayIcon = new TrayIcon();
-            _trayIcon.Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://NVIDIA_Profil_Toogler/Assets/ico.ico")));
-            _trayIcon.ToolTipText = "Nvidia Profile Toggle";
+            _trayIcon.Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://NVIDIA_Profile_Toggler/Assets/ico.ico")));
+            _trayIcon.ToolTipText = "NVIDIA Profile Toggler";
 
             // Create native menu for TrayIcon
             var nativeMenu = new NativeMenu();
