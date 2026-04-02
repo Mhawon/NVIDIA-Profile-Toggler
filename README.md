@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Mhawon/NVIDIA-Profile-Toogler/releases">Download latest release</a>
+  <a href="https://github.com/Mhawon/NVIDIA-Profile-Toggler/releases">Download latest release</a>
 </p>
 
 ![NVIDIA Profile Toggler screenshot](Assets/readme-screenshot.png)
@@ -34,8 +34,8 @@
 
 ## 🚀 Getting Started
 
-1.  Go to the [Releases page](https://github.com/Mhawon/NVIDIA-Profile-Toogler/releases).
-2.  Download the `NVIDIA-Profile-Toogler.zip` file from the latest release.
+1.  Go to the [Releases page](https://github.com/Mhawon/NVIDIA-Profile-Toggler/releases).
+2.  Download the `NVIDIA-Profile-Toggler-win-x64.zip` file from the latest release.
 3.  Unzip the archive to a location of your choice.
 4.  Run `NVIDIA Profile Toggler.exe`.
 

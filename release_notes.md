@@ -23,7 +23,7 @@ This application allows you to create, manage, and quickly switch between differ
 
                                     ### 🚀 Getting Started
 
-                                    1.  Download the `NVIDIA-Profile-Toogler.zip` file from the assets below.
+                                    1.  Download the `NVIDIA-Profile-Toggler-win-x64.zip` file from the assets below.
                                     2.  Unzip the archive to a location of your choice.
                                     3.  Run `NVIDIA Profile Toggler.exe`.
                                     4.  Start creating your profiles and setting up your hotkeys!
