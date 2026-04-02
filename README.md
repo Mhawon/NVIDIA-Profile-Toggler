@@ -12,6 +12,8 @@
   <a href="https://github.com/Mhawon/NVIDIA-Profile-Toogler/releases">Download latest release</a>
 </p>
 
+![NVIDIA Profile Toggler screenshot](Assets/readme-screenshot.png)
+
 
 ## ✨ Features
 
