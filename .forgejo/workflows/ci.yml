@@ -76,6 +76,7 @@ jobs:
         run: |
           xvfb-run -a wineboot --init
           cargo test --locked --target "$WIN_TARGET" --workspace
+          wineserver -w
       - name: Build release
         run: cargo build --release --locked --target "$WIN_TARGET" -p nvidia-profile-toggler
       - name: Smoke test under Wine
@@ -83,9 +84,12 @@ jobs:
           WINEDEBUG: -all
         run: |
           exe="target/$WIN_TARGET/release/nvidia-profile-toggler.exe"
-          wine "$exe" --version
+          xvfb-run -a wine "$exe" --version
           # No NVIDIA driver and no gamma ramp under Wine: must degrade, not fail.
-          wine "$exe" --diagnose --write-test
+          xvfb-run -a wine "$exe" --diagnose --write-test
+          # Let every Wine process (including its desktop) exit, so the GUI run below
+          # does not attach to a session started without a display.
+          wineserver -w
           # Window + tray must come up and stay alive for 15 s (exit 124 = killed by timeout).
           set +e
           timeout 15 xvfb-run -a wine "$exe"
