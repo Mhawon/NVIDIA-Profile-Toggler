@@ -35,8 +35,16 @@ fn main() -> anyhow::Result<()> {
         let _ = slint::quit_event_loop();
     });
 
+    // The tray can be unavailable (e.g. Explorer not ready yet at logon): keep the
+    // app usable through its window instead of exiting.
     #[cfg(windows)]
-    let _tray = tray::Tray::new(window.as_weak())?;
+    let _tray = match tray::Tray::new(window.as_weak()) {
+        Ok(tray) => Some(tray),
+        Err(err) => {
+            tracing::warn!("tray icon unavailable, continuing without it: {err:#}");
+            None
+        }
+    };
 
     window.show()?;
     // Keep running when the window is closed: the tray owns the app's lifetime.

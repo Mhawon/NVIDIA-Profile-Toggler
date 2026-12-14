@@ -44,13 +44,19 @@ jobs:
   windows:
     name: Windows x64 build
     runs-on: ubuntu-latest
+    # Trixie ships Wine 10: Wine 8 (bookworm) lacks bcryptprimitives.dll, which Rust's std needs.
+    container:
+      image: node:22-trixie
     steps:
       - uses: actions/checkout@v4
       - name: Install toolchains
         run: |
           apt-get update -qq
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-            gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 wine wine64 xvfb xauth zip
+            gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 zip \
+            wine wine64 xvfb xauth libgl1 libegl1 libgl1-mesa-dri fonts-dejavu-core \
+            libfreetype6 libfontconfig1 libx11-6 libxext6 libxrandr2 libxi6 libxcursor1 \
+            libxrender1 libxcomposite1 libxinerama1 libxfixes3 libxxf86vm1
           curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - uses: actions/cache@v4
@@ -68,11 +74,11 @@ jobs:
       - name: Smoke test under Wine
         env:
           WINEDEBUG: -all
-          SLINT_BACKEND: winit-software
         run: |
           exe="target/$WIN_TARGET/release/nvidia-profile-toggler.exe"
+          xvfb-run -a wineboot --init
           wine "$exe" --version
-          # The app must still be running after 15 s (exit 124 = killed by timeout).
+          # Window + tray must come up and stay alive for 15 s (exit 124 = killed by timeout).
           set +e
           timeout 15 xvfb-run -a wine "$exe"
           code=$?
