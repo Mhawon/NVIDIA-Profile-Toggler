@@ -8,9 +8,11 @@ use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use std::collections::HashSet;
+
 use npt_core::{
-    Action, Baseline, Config, DEFAULT_PROFILE, Hotkey, HotkeyBinding, Session, Settings, legacy,
-    store,
+    Action, Baseline, ColorSettings, Config, DEFAULT_PROFILE, Displays, Hotkey, HotkeyBinding,
+    Profile, Session, Settings, legacy, store,
 };
 use npt_display::{ColorBackend, DisplayInfo};
 
@@ -62,6 +64,40 @@ pub enum Command {
     CancelSetup,
     ReloadConfig,
     UpdateSettings(Settings),
+    /// Creates (`original: None`) or updates a profile. Replies with its id, or why not.
+    SaveProfile {
+        original: Option<String>,
+        name: String,
+        color: ColorSettings,
+        displays: Displays,
+        reply: Sender<Result<String, String>>,
+    },
+    /// Deletes a profile and the hotkeys that need it.
+    DeleteProfile {
+        id: String,
+        reply: Sender<Result<(), String>>,
+    },
+    /// Creates (`original: None`) or replaces the hotkey bound to `original`.
+    SaveHotkey {
+        original: Option<Hotkey>,
+        binding: HotkeyBinding,
+        reply: Sender<Result<(), String>>,
+    },
+    DeleteHotkey {
+        keys: Hotkey,
+        reply: Sender<Result<(), String>>,
+    },
+    /// Shows unsaved settings on screen while a profile is edited. Bursts (slider
+    /// drags) are coalesced: only the latest is applied.
+    Preview {
+        color: ColorSettings,
+        displays: Displays,
+    },
+    /// Puts back what was on screen before the preview.
+    EndPreview,
+    /// Releases the global hotkeys (true) while a new one is being captured, so that
+    /// pressing an existing combination reaches the window instead of firing.
+    SuspendHotkeys(bool),
     /// Restores the default if the settings ask for it, marks the session as closed
     /// cleanly, then replies and stops the thread.
     Shutdown(Sender<()>),
@@ -73,10 +109,13 @@ pub struct ProfileStatus {
     pub name: String,
     /// e.g. "Vibrance 90 · Brightness 55% · Contrast 70% · Gamma 2.80".
     pub summary: String,
+    pub color: ColorSettings,
+    pub displays: Displays,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct HotkeyStatus {
+    pub binding: HotkeyBinding,
     pub keys: String,
     pub action: String,
     /// Why it could not be registered; `None` once registered.
@@ -197,11 +236,33 @@ pub fn run<B: ColorBackend, H: Hooks>(backend: B, files: Files, hooks: H, rx: Re
             return;
         }
     };
+    // A command read ahead while coalescing previews.
+    let mut next: Option<Command> = None;
     loop {
         let timeout = service
             .next_deadline()
             .saturating_duration_since(Instant::now());
-        match rx.recv_timeout(timeout) {
+        let received = match next.take() {
+            Some(command) => Ok(command),
+            None => rx.recv_timeout(timeout),
+        };
+        let received = match received {
+            Ok(mut latest @ Command::Preview { .. }) => {
+                loop {
+                    match rx.try_recv() {
+                        Ok(command @ Command::Preview { .. }) => latest = command,
+                        Ok(other) => {
+                            next = Some(other);
+                            break;
+                        }
+                        Err(_) => break,
+                    }
+                }
+                Ok(latest)
+            }
+            other => other,
+        };
+        match received {
             Ok(Command::Shutdown(reply)) => {
                 service.shutdown();
                 let _ = reply.send(());
@@ -231,6 +292,8 @@ struct Service<B: ColorBackend, H: Hooks> {
     problems: Vec<String>,
     message: Option<String>,
     guard_at: Option<Instant>,
+    previewing: bool,
+    hotkeys_suspended: bool,
     refresh_displays: bool,
     poll_at: Option<Instant>,
     config_mtime: Option<SystemTime>,
@@ -270,6 +333,8 @@ impl<B: ColorBackend, H: Hooks> Service<B, H> {
             problems: Vec::new(),
             message: None,
             guard_at: None,
+            previewing: false,
+            hotkeys_suspended: false,
             refresh_displays: false,
             poll_at: None,
             config_check_at: Instant::now() + CONFIG_CHECK_INTERVAL,
@@ -349,6 +414,90 @@ impl<B: ColorBackend, H: Hooks> Service<B, H> {
                 }
             }
             Command::ReloadConfig => self.reload_config(),
+            Command::SaveProfile {
+                original,
+                name,
+                color,
+                displays,
+                reply,
+            } => {
+                let result = self.save_profile(original, name, color, displays);
+                let _ = reply.send(result);
+            }
+            Command::DeleteProfile { id, reply } => {
+                let result = self.edit_config(|config| {
+                    if config.profile(&id).is_none() {
+                        return Err(format!("profile \"{id}\" does not exist anymore"));
+                    }
+                    let removed = config.remove_profile(&id);
+                    Ok(match removed.len() {
+                        0 => "Profile deleted.".to_owned(),
+                        n => format!(
+                            "Profile deleted, with {n} hotkey(s) that used it: {}.",
+                            removed
+                                .iter()
+                                .map(|b| b.keys.to_string())
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        ),
+                    })
+                });
+                let _ = reply.send(result.map(|_| ()));
+            }
+            Command::SaveHotkey {
+                original,
+                binding,
+                reply,
+            } => {
+                let result = self.edit_config(|config| {
+                    if config
+                        .hotkeys
+                        .iter()
+                        .any(|b| b.keys == binding.keys && Some(&b.keys) != original.as_ref())
+                    {
+                        return Err(format!(
+                            "{} is already used by another hotkey",
+                            binding.keys
+                        ));
+                    }
+                    match original
+                        .as_ref()
+                        .and_then(|keys| config.hotkeys.iter_mut().find(|b| &b.keys == keys))
+                    {
+                        Some(existing) => *existing = binding.clone(),
+                        None => config.hotkeys.push(binding.clone()),
+                    }
+                    Ok(format!("Hotkey {} saved.", binding.keys))
+                });
+                let _ = reply.send(result.map(|_| ()));
+            }
+            Command::DeleteHotkey { keys, reply } => {
+                let result = self.edit_config(|config| {
+                    let before = config.hotkeys.len();
+                    config.hotkeys.retain(|b| b.keys != keys);
+                    if config.hotkeys.len() == before {
+                        return Err(format!("hotkey {keys} does not exist anymore"));
+                    }
+                    Ok(format!("Hotkey {keys} deleted."))
+                });
+                let _ = reply.send(result.map(|_| ()));
+            }
+            Command::Preview { color, displays } => {
+                if !self.previewing {
+                    self.previewing = true;
+                    // A crash while previewing must restore the default at next start.
+                    self.session.active = Some("preview".into());
+                    self.save_session();
+                }
+                let applied = self.engine.preview(&color, &displays);
+                let problems = applied.problems();
+                self.message = (!problems.is_empty()).then(|| problems.join("\n"));
+            }
+            Command::EndPreview => self.end_preview(),
+            Command::SuspendHotkeys(suspend) => {
+                self.hotkeys_suspended = suspend;
+                self.register_hotkeys();
+            }
             Command::UpdateSettings(settings) => self.update_settings(settings),
             Command::Shutdown(_) => unreachable!("handled by the loop"),
         }
@@ -408,6 +557,9 @@ impl<B: ColorBackend, H: Hooks> Service<B, H> {
     }
 
     fn reapply(&mut self, why: &str) {
+        if self.previewing {
+            return;
+        }
         if let Some(result) = self.engine.reapply() {
             match &result {
                 Ok(applied)
@@ -524,14 +676,115 @@ impl<B: ColorBackend, H: Hooks> Service<B, H> {
         let config = self.engine.config();
         self.problems = config.problems();
         self.registered = config.hotkeys.clone();
+        self.hooks.settings_changed(&config.settings);
+        self.register_hotkeys();
+        self.schedule_poll();
+    }
+
+    fn register_hotkeys(&mut self) {
         self.hotkey_results = None;
         self.generation = self.generation.wrapping_add(1);
-        self.hooks.register_hotkeys(
-            self.generation,
-            self.registered.iter().map(|b| b.keys.clone()).collect(),
-        );
-        self.hooks.settings_changed(&config.settings);
-        self.schedule_poll();
+        let keys = if self.hotkeys_suspended {
+            Vec::new()
+        } else {
+            self.registered.iter().map(|b| b.keys.clone()).collect()
+        };
+        self.hooks.register_hotkeys(self.generation, keys);
+    }
+
+    fn end_preview(&mut self) {
+        if !std::mem::take(&mut self.previewing) {
+            return;
+        }
+        if let Some(result) = self.engine.end_preview() {
+            self.after_apply(result);
+        }
+        self.session.active = self.engine.active().map(str::to_owned);
+        self.save_session();
+    }
+
+    fn save_profile(
+        &mut self,
+        original: Option<String>,
+        name: String,
+        color: ColorSettings,
+        displays: Displays,
+    ) -> Result<String, String> {
+        let name = name.trim().to_owned();
+        if name.is_empty() {
+            return Err("give the profile a name".into());
+        }
+        color.validate().map_err(|e| e.to_string())?;
+        if matches!(&displays, Displays::Only(ids) if ids.is_empty()) {
+            return Err("choose at least one display".into());
+        }
+        let mut saved_id = String::new();
+        self.edit_config(|config| {
+            if config
+                .profiles
+                .iter()
+                .any(|p| p.name.eq_ignore_ascii_case(&name) && Some(&p.id) != original.as_ref())
+            {
+                return Err(format!("a profile named \"{name}\" already exists"));
+            }
+            match &original {
+                Some(id) => {
+                    let profile = config
+                        .profiles
+                        .iter_mut()
+                        .find(|p| &p.id == id)
+                        .ok_or_else(|| format!("profile \"{id}\" does not exist anymore"))?;
+                    profile.name = name.clone();
+                    profile.color = color;
+                    profile.displays = displays;
+                    saved_id = id.clone();
+                }
+                None => {
+                    saved_id = config.new_profile_id(&name);
+                    config.profiles.push(Profile {
+                        id: saved_id.clone(),
+                        name: name.clone(),
+                        color,
+                        displays,
+                    });
+                }
+            }
+            Ok(format!("Profile \"{name}\" saved."))
+        })?;
+        Ok(saved_id)
+    }
+
+    /// Changes the configuration from the UI: starts from the file (to keep outside
+    /// edits), refuses changes that would add problems, then saves and applies.
+    fn edit_config(
+        &mut self,
+        change: impl FnOnce(&mut Config) -> Result<String, String>,
+    ) -> Result<String, String> {
+        let mut config = match store::read::<Config>(&self.files.config) {
+            Ok(Some(Ok(config))) => config,
+            Ok(Some(Err(e))) => {
+                return Err(format!(
+                    "config.toml has an error; fix or delete it first so it is not overwritten:\n{e}"
+                ));
+            }
+            Ok(None) => self.engine.config().clone(),
+            Err(e) => return Err(e.to_string()),
+        };
+        let before: HashSet<String> = config.problems().into_iter().collect();
+        let message = change(&mut config)?;
+        let added: Vec<String> = config
+            .problems()
+            .into_iter()
+            .filter(|p| !before.contains(p))
+            .collect();
+        if !added.is_empty() {
+            return Err(capitalize(&added.join("\n")));
+        }
+        self.engine.set_config(config);
+        self.save_config();
+        self.config_changed();
+        self.message = Some(message.clone());
+        Ok(message)
     }
 
     fn schedule_poll(&mut self) {
@@ -541,6 +794,7 @@ impl<B: ColorBackend, H: Hooks> Service<B, H> {
     }
 
     fn shutdown(&mut self) {
+        self.end_preview();
         let restore = self.engine.config().settings.restore_default_on_exit
             && self.engine.baseline().is_some()
             && self
@@ -591,13 +845,9 @@ impl<B: ColorBackend, H: Hooks> Service<B, H> {
                 .map(|p| ProfileStatus {
                     id: p.id.clone(),
                     name: p.name.clone(),
-                    summary: format!(
-                        "Vibrance {} · Brightness {:.0}% · Contrast {:.0}% · Gamma {:.2}",
-                        p.color.vibrance,
-                        p.color.brightness * 100.0,
-                        p.color.contrast * 100.0,
-                        p.color.gamma
-                    ),
+                    summary: summary(&p.color),
+                    color: p.color,
+                    displays: p.displays.clone(),
                 })
                 .collect(),
             hotkeys: self
@@ -607,6 +857,7 @@ impl<B: ColorBackend, H: Hooks> Service<B, H> {
                 .map(|(i, b)| {
                     let result = self.hotkey_results.as_ref().and_then(|r| r.get(i));
                     HotkeyStatus {
+                        binding: b.clone(),
                         keys: b.keys.to_string(),
                         action: describe(&b.action, &name_of),
                         error: result.and_then(|r| r.clone().err()),
@@ -625,6 +876,17 @@ impl<B: ColorBackend, H: Hooks> Service<B, H> {
         };
         self.hooks.status(&status);
     }
+}
+
+/// e.g. "Vibrance 90 · Brightness 55% · Contrast 70% · Gamma 2.80".
+pub fn summary(color: &ColorSettings) -> String {
+    format!(
+        "Vibrance {} · Brightness {:.0}% · Contrast {:.0}% · Gamma {:.2}",
+        color.vibrance,
+        color.brightness * 100.0,
+        color.contrast * 100.0,
+        color.gamma
+    )
 }
 
 /// Human-readable action, e.g. "Toggle between Default and Tarkov".
@@ -938,6 +1200,194 @@ action = { toggle = ["default", "tarkov"] }
                 .unwrap(),
             90
         );
+    }
+
+    fn ask<T>(
+        service: &mut Service<MockBackend, Recorder>,
+        make: impl FnOnce(Sender<T>) -> Command,
+    ) -> T {
+        let (tx, rx) = mpsc::channel();
+        service.handle(make(tx));
+        rx.recv().unwrap()
+    }
+
+    #[test]
+    fn create_edit_and_delete_profiles_and_hotkeys() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("config.toml"), CONFIG).unwrap();
+        let (mut service, rec) = start(dir.path());
+        let color = ColorSettings {
+            vibrance: 70,
+            ..ColorSettings::NEUTRAL
+        };
+
+        let id = ask(&mut service, |reply| Command::SaveProfile {
+            original: None,
+            name: "Hunt: Showdown".into(),
+            color,
+            displays: Displays::Only(vec!["acer".into()]),
+            reply,
+        })
+        .unwrap();
+        assert_eq!(id, "hunt-showdown");
+        let duplicate = ask(&mut service, |reply| Command::SaveProfile {
+            original: None,
+            name: "tarkov".into(),
+            color,
+            displays: Displays::All,
+            reply,
+        });
+        assert!(duplicate.unwrap_err().contains("already exists"));
+
+        // Renaming keeps the id, so hotkeys keep working.
+        ask(&mut service, |reply| Command::SaveProfile {
+            original: Some(id.clone()),
+            name: "Hunt".into(),
+            color,
+            displays: Displays::All,
+            reply,
+        })
+        .unwrap();
+
+        let binding = HotkeyBinding {
+            keys: "Ctrl+F7".parse().unwrap(),
+            action: Action::Switch(id.clone()),
+        };
+        ask(&mut service, |reply| Command::SaveHotkey {
+            original: None,
+            binding: binding.clone(),
+            reply,
+        })
+        .unwrap();
+        let taken = ask(&mut service, |reply| Command::SaveHotkey {
+            original: None,
+            binding: HotkeyBinding {
+                keys: "Ctrl+F3".parse().unwrap(),
+                action: Action::Reset,
+            },
+            reply,
+        });
+        assert!(taken.unwrap_err().contains("already used"));
+        let bad = ask(&mut service, |reply| Command::SaveHotkey {
+            original: Some(binding.keys.clone()),
+            binding: HotkeyBinding {
+                keys: binding.keys.clone(),
+                action: Action::Toggle([id.clone(), id.clone()]),
+            },
+            reply,
+        });
+        assert!(bad.unwrap_err().contains("with itself"));
+
+        let saved: Config = store::load(&dir.path().join("config.toml"))
+            .unwrap()
+            .unwrap();
+        assert_eq!(saved.profile(&id).unwrap().name, "Hunt");
+        assert_eq!(saved.hotkeys.len(), 2);
+        assert_eq!(rec.registered.lock().unwrap().last().unwrap().len(), 2);
+
+        ask(&mut service, |reply| Command::DeleteProfile {
+            id: id.clone(),
+            reply,
+        })
+        .unwrap();
+        let saved: Config = store::load(&dir.path().join("config.toml"))
+            .unwrap()
+            .unwrap();
+        assert!(saved.profile(&id).is_none());
+        assert_eq!(
+            saved.hotkeys.len(),
+            1,
+            "the hotkey that needed it went with it"
+        );
+        assert!(rec.last().message.unwrap().contains("Ctrl+F7"));
+
+        ask(&mut service, |reply| Command::DeleteHotkey {
+            keys: "Ctrl+F3".parse().unwrap(),
+            reply,
+        })
+        .unwrap();
+        assert!(rec.last().hotkeys.is_empty());
+    }
+
+    #[test]
+    fn editing_refuses_to_overwrite_a_broken_file() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("config.toml"), CONFIG).unwrap();
+        let (mut service, _) = start(dir.path());
+        std::fs::write(dir.path().join("config.toml"), "oops = [").unwrap();
+        let result = ask(&mut service, |reply| Command::DeleteHotkey {
+            keys: "Ctrl+F3".parse().unwrap(),
+            reply,
+        });
+        assert!(result.unwrap_err().contains("fix or delete it"));
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("config.toml")).unwrap(),
+            "oops = ["
+        );
+    }
+
+    #[test]
+    fn preview_then_back_to_active_profile() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("config.toml"), CONFIG).unwrap();
+        let (mut service, _) = start(dir.path());
+        service.handle(Command::ValidateDefault(DefaultChoice::Current));
+        service.handle(Command::Apply("tarkov".into()));
+        let acer = DisplayId("acer".into());
+
+        service.handle(Command::Preview {
+            color: ColorSettings {
+                vibrance: 20,
+                ..ColorSettings::NEUTRAL
+            },
+            displays: Displays::All,
+        });
+        assert_eq!(service.engine.backend.read_vibrance(&acer).unwrap(), 20);
+        assert_eq!(service.engine.active(), Some("tarkov"));
+        let session: Session = store::load(&dir.path().join("session.toml"))
+            .unwrap()
+            .unwrap();
+        assert!(
+            session.needs_recovery(),
+            "a crash while previewing restores Default"
+        );
+
+        service.handle(Command::EndPreview);
+        assert_eq!(service.engine.backend.read_vibrance(&acer).unwrap(), 90);
+    }
+
+    #[test]
+    fn previews_are_coalesced() {
+        let dir = tempfile::tempdir().unwrap();
+        let (handle, rx) = channel();
+        for vibrance in [10, 20, 30] {
+            handle.send(Command::Preview {
+                color: ColorSettings {
+                    vibrance,
+                    ..ColorSettings::NEUTRAL
+                },
+                displays: Displays::All,
+            });
+        }
+        let rec = Recorder::default();
+        let files = files(dir.path());
+        let thread_rec = rec.clone();
+        let thread = std::thread::spawn(move || run(backend(), files, thread_rec, rx));
+        assert!(handle.shutdown(Duration::from_secs(5)));
+        thread.join().unwrap();
+        // Startup status, one preview, shutdown: the two older previews were skipped.
+        assert_eq!(rec.statuses.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn hotkeys_can_be_suspended_for_capture() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("config.toml"), CONFIG).unwrap();
+        let (mut service, rec) = start(dir.path());
+        service.handle(Command::SuspendHotkeys(true));
+        assert!(rec.registered.lock().unwrap().last().unwrap().is_empty());
+        service.handle(Command::SuspendHotkeys(false));
+        assert_eq!(rec.registered.lock().unwrap().last().unwrap().len(), 1);
     }
 
     #[test]

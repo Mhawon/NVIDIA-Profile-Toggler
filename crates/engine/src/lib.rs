@@ -5,7 +5,10 @@
 
 pub mod service;
 
-use npt_core::{Action, Baseline, Config, DEFAULT_PROFILE, DisplayBaseline, GammaRamp, StoredRamp};
+use npt_core::{
+    Action, Baseline, ColorSettings, Config, DEFAULT_PROFILE, DisplayBaseline, Displays, GammaRamp,
+    StoredRamp,
+};
 use npt_display::apply::{self, ApplyReport, Outcome};
 use npt_display::{BackendError, ColorBackend, DisplayInfo};
 
@@ -183,6 +186,32 @@ impl<B: ColorBackend> Engine<B> {
     pub fn reapply(&mut self) -> Option<Result<Applied, EngineError>> {
         let active = self.active.clone()?;
         Some(self.apply(&active))
+    }
+
+    /// Shows unsaved settings on screen (profile editor). The active profile does not
+    /// change: [`Engine::end_preview`] puts it back.
+    pub fn preview(&mut self, color: &ColorSettings, targets: &Displays) -> Applied {
+        let mut displays = Vec::new();
+        for display in self.displays.clone() {
+            if targets.includes(&display.id.0) {
+                let report = apply::apply(&mut self.backend, &display, color);
+                displays.push((display, report));
+            }
+        }
+        Applied {
+            profile: "preview".into(),
+            displays,
+        }
+    }
+
+    /// Restores what was on screen before [`Engine::preview`]: the active profile, or
+    /// the default when nothing was applied yet.
+    pub fn end_preview(&mut self) -> Option<Result<Applied, EngineError>> {
+        match self.active.clone() {
+            Some(active) => Some(self.apply(&active)),
+            None if self.baseline.is_some() => Some(self.apply(DEFAULT_PROFILE)),
+            None => None,
+        }
     }
 
     fn apply_profile(&mut self, id: &str) -> Result<Applied, EngineError> {

@@ -164,27 +164,11 @@ fn legacy_hotkey(key: i32, modifiers: u32) -> Option<String> {
 }
 
 fn unique_id(name: &str, used: &mut HashSet<String>) -> String {
-    let slug: String = name
-        .to_lowercase()
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
-        .collect::<String>()
-        .split('-')
-        .filter(|s| !s.is_empty())
-        .collect::<Vec<_>>()
-        .join("-");
-    let base = match slug.as_str() {
-        "" => "profile".to_owned(),
-        DEFAULT_PROFILE => "legacy-default".to_owned(),
-        _ => slug,
-    };
-    let mut id = base.clone();
-    let mut n = 2;
-    while !used.insert(id.clone()) {
-        id = format!("{base}-{n}");
-        n += 1;
+    // Keep the historical id for the legacy "Default" profile.
+    if name.trim().eq_ignore_ascii_case(DEFAULT_PROFILE) {
+        return crate::config::unique_id("legacy-default", used);
     }
-    id
+    crate::config::unique_id(name, used)
 }
 
 fn clamp_warn(

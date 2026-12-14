@@ -6,6 +6,8 @@
 //! - `engine`: the [`npt_engine::service`], the only code that touches displays.
 //! - `system-events`: hidden window for hotkeys, display changes, resume, unlock, log-off.
 
+mod editors;
+
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -38,6 +40,9 @@ struct App {
     settings: Settings,
     background: bool,
     first_status: bool,
+    /// Latest status from the service, for the editors.
+    status: Status,
+    editor: editors::Editor,
 }
 
 thread_local! {
@@ -47,14 +52,18 @@ thread_local! {
 /// Runs `f` with the app state. Skipped (with a log) if the state is already in use
 /// higher up the stack, e.g. when a window call re-enters a callback.
 fn with_app(f: impl FnOnce(&mut App)) {
+    let _ = try_with_app(f);
+}
+
+/// Like [`with_app`], returning `f`'s result when it ran.
+fn try_with_app<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
     APP.with(|app| match app.try_borrow_mut() {
-        Ok(mut app) => {
-            if let Some(app) = app.as_mut() {
-                f(app);
-            }
+        Ok(mut app) => app.as_mut().map(f),
+        Err(_) => {
+            tracing::debug!("app state busy, skipping a re-entrant UI call");
+            None
         }
-        Err(_) => tracing::debug!("app state busy, skipping a re-entrant UI call"),
-    });
+    })
 }
 
 struct AppHooks {
@@ -147,6 +156,8 @@ pub fn run(background: bool) -> Result<()> {
             settings: Settings::default(),
             background,
             first_status: true,
+            status: Status::default(),
+            editor: editors::Editor::None,
         });
     });
 
@@ -218,10 +229,65 @@ fn connect_callbacks(window: &MainWindow, service: &ServiceHandle) {
             }
         });
     });
+    window.on_edit_profile(|id| {
+        with_app(|app| app.open_profile_editor(Some(id.into())));
+    });
+    window.on_new_profile(|| {
+        with_app(|app| app.open_profile_editor(None));
+    });
+    window.on_pe_changed(|| {
+        with_app(App::on_profile_changed);
+    });
+    window.on_pe_display_toggled(|index, on| {
+        with_app(|app| app.on_profile_display_toggled(index as usize, on));
+    });
+    window.on_pe_neutral(|| {
+        with_app(App::neutral_profile);
+    });
+    window.on_pe_save(|| {
+        with_app(App::save_profile);
+    });
+    window.on_pe_delete(|| {
+        with_app(App::delete_profile);
+    });
+    window.on_pe_cancel(|| {
+        with_app(App::close_editor);
+    });
+    window.on_edit_hotkey(|index| {
+        with_app(|app| app.open_hotkey_editor(Some(index as usize)));
+    });
+    window.on_new_hotkey(|| {
+        with_app(|app| app.open_hotkey_editor(None));
+    });
+    window.on_he_start_capture(|| {
+        with_app(App::start_capture);
+    });
+    window.on_he_cycle_toggled(|index, on| {
+        with_app(|app| app.on_cycle_toggled(index as usize, on));
+    });
+    window.on_he_save(|| {
+        with_app(App::save_hotkey);
+    });
+    window.on_he_delete(|| {
+        with_app(App::delete_hotkey);
+    });
+    window.on_he_cancel(|| {
+        with_app(App::close_editor);
+    });
+    {
+        use slint::winit_030::{EventResult, WinitWindowAccessor};
+        window.window().on_winit_window_event(|_, event| {
+            try_with_app(|app| app.on_window_event(event)).unwrap_or(EventResult::Propagate)
+        });
+    }
     window.on_quit_requested(quit);
     window.window().on_close_requested(|| {
         let mut hide = true;
-        with_app(|app| hide = app.settings.hide_on_close && app.tray.is_some());
+        with_app(|app| {
+            // Leaving an editor puts the screen and the hotkeys back.
+            app.close_editor();
+            hide = app.settings.hide_on_close && app.tray.is_some();
+        });
         if hide {
             slint::CloseRequestResponse::HideWindow
         } else {
@@ -284,6 +350,7 @@ impl App {
     }
 
     fn update(&mut self, status: &Status) {
+        self.status = status.clone();
         let w = &self.window;
         self.settings = status.settings.clone();
         w.set_active_name(status.active_name.clone().into());

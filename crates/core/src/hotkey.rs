@@ -147,6 +147,33 @@ pub enum HotkeyError {
 }
 
 impl Hotkey {
+    /// Builds a hotkey from a captured key press: W3C `code` (as reported by the
+    /// keyboard, independent of the layout) plus modifiers. Same rules as parsing.
+    pub fn from_code(
+        code: &str,
+        ctrl: bool,
+        alt: bool,
+        shift: bool,
+        win: bool,
+    ) -> Result<Self, HotkeyError> {
+        let key = KEYS
+            .iter()
+            .find(|(_, c)| *c == code)
+            .map(|(name, _)| *name)
+            .ok_or_else(|| HotkeyError::UnknownKey(code.to_owned()))?;
+        let hotkey = Self {
+            ctrl,
+            alt,
+            shift,
+            win,
+            key,
+        };
+        if !(ctrl || alt || shift || win) && !usable_alone(key) {
+            return Err(HotkeyError::NeedsModifier(hotkey.to_string()));
+        }
+        Ok(hotkey)
+    }
+
     /// W3C key code, as used by keyboard-hook libraries.
     pub fn code(&self) -> &'static str {
         KEYS.iter()
@@ -233,6 +260,24 @@ impl<'de> Deserialize<'de> for Hotkey {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn from_captured_key_code() {
+        let h = Hotkey::from_code("KeyQ", true, false, true, false).unwrap();
+        assert_eq!(h.to_string(), "Ctrl+Shift+Q");
+        assert_eq!(
+            Hotkey::from_code("ArrowUp", false, true, false, false)
+                .unwrap()
+                .to_string(),
+            "Alt+Up"
+        );
+        assert!(Hotkey::from_code("F9", false, false, false, false).is_ok());
+        assert!(matches!(
+            Hotkey::from_code("KeyQ", false, false, false, false),
+            Err(HotkeyError::NeedsModifier(_))
+        ));
+        assert!(Hotkey::from_code("LaunchMail", true, false, false, false).is_err());
+    }
 
     #[test]
     fn parses_and_formats_canonically() {

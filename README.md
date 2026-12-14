@@ -4,7 +4,7 @@ Switch display color profiles — NVIDIA digital vibrance, brightness, contrast 
 
 > **Status: early development.** This is a ground-up rewrite in Rust of the original C#/Avalonia app
 > (kept on the [`legacy-csharp`](../../src/branch/legacy-csharp) branch). Display detection and the
-> app runs in the tray with global hotkeys and the Default setup; the profile and hotkey editors are next.
+> app is usable: tray, global hotkeys, Default setup, profile and hotkey editors. Packaging is next.
 
 ## Goals
 
@@ -21,8 +21,12 @@ Switch display color profiles — NVIDIA digital vibrance, brightness, contrast 
 On first start, the setup shows what your displays use now: validate it as your **Default**
 (or pick the driver defaults). Then use the hotkeys or the tray menu to switch profiles.
 
-Profiles and hotkeys live in `config.toml` (button *Edit config file*); changes are picked up as
-soon as the file is saved. Until the in-app editors arrive, an example:
+Create and edit profiles from the window: sliders with a live preview on screen, the resulting
+curve, and the displays the profile applies to. Hotkeys are recorded by pressing them, and can
+switch to a profile, toggle between two, cycle through several, or reset to Default.
+
+Everything is stored in `config.toml` (button *Edit config file*), which can also be edited by
+hand; changes are picked up as soon as the file is saved. For example:
 
 ```toml
 [[profiles]]

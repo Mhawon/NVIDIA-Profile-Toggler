@@ -85,6 +85,39 @@ impl Config {
         self.profiles.iter().find(|p| p.id == id)
     }
 
+    /// A new, unused profile id derived from `name` ("My Game!" -> "my-game").
+    pub fn new_profile_id(&self, name: &str) -> String {
+        let mut used: HashSet<String> = self.profiles.iter().map(|p| p.id.clone()).collect();
+        used.insert(DEFAULT_PROFILE.to_owned());
+        unique_id(name, &mut used)
+    }
+
+    /// Removes a profile and the hotkeys that cannot work without it (a cycle keeps
+    /// going through the others while at least two remain). Returns the removed hotkeys.
+    pub fn remove_profile(&mut self, id: &str) -> Vec<HotkeyBinding> {
+        self.profiles.retain(|p| p.id != id);
+        let mut removed = Vec::new();
+        let mut kept = Vec::new();
+        for mut binding in std::mem::take(&mut self.hotkeys) {
+            let keep = match &mut binding.action {
+                Action::Switch(p) => p != id,
+                Action::Toggle(pair) => pair.iter().all(|p| p != id),
+                Action::Cycle(list) => {
+                    list.retain(|p| p != id);
+                    list.len() >= 2
+                }
+                Action::Reset => true,
+            };
+            if keep {
+                kept.push(binding)
+            } else {
+                removed.push(binding)
+            }
+        }
+        self.hotkeys = kept;
+        removed
+    }
+
     /// Every problem found, in a form that can be shown to the user. Empty when valid.
     pub fn problems(&self) -> Vec<String> {
         let mut problems = Vec::new();
@@ -147,9 +180,67 @@ impl Config {
     }
 }
 
+/// Lowercase ASCII slug of `name`, made unique against `used` (and added to it).
+pub(crate) fn unique_id(name: &str, used: &mut HashSet<String>) -> String {
+    let slug: String = name
+        .to_lowercase()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect::<String>()
+        .split('-')
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join("-");
+    let base = match slug.as_str() {
+        "" => "profile".to_owned(),
+        DEFAULT_PROFILE => "default-profile".to_owned(),
+        _ => slug,
+    };
+    let mut id = base.clone();
+    let mut n = 2;
+    while !used.insert(id.clone()) {
+        id = format!("{base}-{n}");
+        n += 1;
+    }
+    id
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn new_ids_and_profile_removal() {
+        let mut c: Config = toml::from_str(SAMPLE).unwrap();
+        assert_eq!(c.new_profile_id("Tarkov"), "tarkov-2");
+        assert_eq!(c.new_profile_id("Default"), "default-profile");
+        assert_eq!(c.new_profile_id("  Hunt: Showdown! "), "hunt-showdown");
+        assert_eq!(c.new_profile_id("???"), "profile");
+
+        c.hotkeys.push(HotkeyBinding {
+            keys: "Ctrl+F9".parse().unwrap(),
+            action: Action::Cycle(vec!["default".into(), "tarkov".into(), "desk".into()]),
+        });
+        let before = c.hotkeys.len();
+        let removed = c.remove_profile("tarkov");
+        assert!(c.profile("tarkov").is_none());
+        assert!(
+            removed
+                .iter()
+                .all(|b| b.action.profiles().contains(&"tarkov"))
+        );
+        let cycle = c
+            .hotkeys
+            .iter()
+            .find(|b| b.keys.to_string() == "Ctrl+F9")
+            .unwrap();
+        assert_eq!(
+            cycle.action,
+            Action::Cycle(vec!["default".into(), "desk".into()])
+        );
+        assert_eq!(c.hotkeys.len() + removed.len(), before);
+        assert!(c.problems().is_empty(), "{:?}", c.problems());
+    }
 
     const SAMPLE: &str = r#"
 version = 1
