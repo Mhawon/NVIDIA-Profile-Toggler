@@ -1,6 +1,7 @@
 //! Windows integration. Compiles to stubs on other platforms so that the
 //! platform-independent crates can be checked and tested anywhere.
 
+pub mod paths;
 #[cfg(windows)]
 mod windows_impl;
 

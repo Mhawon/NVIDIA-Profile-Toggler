@@ -62,16 +62,25 @@ pub fn apply<B: ColorBackend + ?Sized>(
     }
 }
 
-/// Writes `level` (clamped to the driver range) if needed and verifies it.
+/// Applies the vibrance of `settings`.
 pub fn apply_vibrance<B: ColorBackend + ?Sized>(
     backend: &mut B,
     display: &DisplayInfo,
     settings: &ColorSettings,
 ) -> Outcome {
+    apply_vibrance_level(backend, display, i32::from(settings.vibrance))
+}
+
+/// Writes the raw vibrance `level` (clamped to the driver range) if needed and verifies it.
+pub fn apply_vibrance_level<B: ColorBackend + ?Sized>(
+    backend: &mut B,
+    display: &DisplayInfo,
+    level: i32,
+) -> Outcome {
     let Some(range) = display.vibrance else {
         return Outcome::Unsupported("digital vibrance is not available on this display".into());
     };
-    let target = range.clamp(i32::from(settings.vibrance));
+    let target = range.clamp(level);
     let id = &display.id;
     let result = (|| -> Result<Outcome, BackendError> {
         if backend.read_vibrance(id)? == target {

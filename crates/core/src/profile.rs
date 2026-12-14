@@ -55,6 +55,53 @@ pub struct Profile {
     pub name: String,
     #[serde(flatten)]
     pub color: ColorSettings,
+    #[serde(default)]
+    pub displays: Displays,
+}
+
+/// Which displays a profile applies to.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum Displays {
+    #[default]
+    All,
+    /// Display IDs. Displays that are not connected are skipped.
+    Only(Vec<String>),
+}
+
+impl Displays {
+    pub fn includes(&self, display_id: &str) -> bool {
+        match self {
+            Self::All => true,
+            Self::Only(ids) => ids.iter().any(|id| id == display_id),
+        }
+    }
+}
+
+impl Serialize for Displays {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::All => s.serialize_str("all"),
+            Self::Only(ids) => ids.serialize(s),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Displays {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Repr {
+            Text(String),
+            List(Vec<String>),
+        }
+        match Repr::deserialize(d)? {
+            Repr::Text(t) if t == "all" => Ok(Self::All),
+            Repr::Text(t) => Err(serde::de::Error::custom(format!(
+                "displays must be \"all\" or a list of display IDs, got \"{t}\""
+            ))),
+            Repr::List(ids) => Ok(Self::Only(ids)),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]

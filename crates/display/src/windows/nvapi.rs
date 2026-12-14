@@ -294,9 +294,14 @@ impl Nvapi {
         Err(last_error)
     }
 
-    /// Sets the raw vibrance level with whichever API [`Self::dvc_info`] found.
-    pub fn set_dvc_level(&self, display: DisplayHandle, level: i32) -> Result<(), String> {
-        match self.dvc_info(display)?.api {
+    /// Sets the raw vibrance level with the API that [`Self::dvc_info`] reported for this display.
+    pub fn set_dvc_level(
+        &self,
+        display: DisplayHandle,
+        api: DvcApi,
+        level: i32,
+    ) -> Result<(), String> {
+        match api {
             DvcApi::Modern => {
                 let f = self.set_dvc_level_ex.ok_or("NvAPI_SetDVCLevelEx missing")?;
                 let mut info = DvcInfoEx {

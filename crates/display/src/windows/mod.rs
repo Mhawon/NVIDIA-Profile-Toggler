@@ -11,7 +11,7 @@ use npt_core::GammaRamp;
 
 use crate::edid::Edid;
 use crate::{BackendError, ColorBackend, ColorMode, DisplayId, DisplayInfo, identity};
-use nvapi::{DisplayHandle, Nvapi};
+use nvapi::{DisplayHandle, DvcApi, Nvapi};
 
 pub use registry::os_description;
 
@@ -19,6 +19,8 @@ pub use registry::os_description;
 struct Target {
     gdi_name: String,
     nv_display: Option<DisplayHandle>,
+    /// Which vibrance API works for this display, found during enumeration.
+    dvc_api: Option<DvcApi>,
 }
 
 pub struct WindowsBackend {
@@ -50,16 +52,18 @@ impl WindowsBackend {
             .ok_or_else(|| BackendError::UnknownDisplay(id.clone()))
     }
 
-    fn nv_display(&self, id: &DisplayId) -> Result<(&Nvapi, DisplayHandle), BackendError> {
+    fn nv_display(&self, id: &DisplayId) -> Result<(&Nvapi, DisplayHandle, DvcApi), BackendError> {
         let nvapi = self
             .nvapi
             .as_ref()
             .map_err(|e| BackendError::Unsupported(e.clone()))?;
-        let handle = self
-            .target(id)?
-            .nv_display
-            .ok_or_else(|| BackendError::Unsupported("not driven by an NVIDIA GPU".into()))?;
-        Ok((nvapi, handle))
+        let target = self.target(id)?;
+        match (target.nv_display, target.dvc_api) {
+            (Some(handle), Some(api)) => Ok((nvapi, handle, api)),
+            _ => Err(BackendError::Unsupported(
+                "digital vibrance is not available on this display".into(),
+            )),
+        }
     }
 }
 
@@ -96,10 +100,10 @@ impl ColorBackend for WindowsBackend {
             let mut notes = Vec::new();
             let device = adapters.get(&path.gdi_name);
 
-            let (nv_display, vibrance) = match &self.nvapi {
+            let (nv_display, dvc) = match &self.nvapi {
                 Ok(nvapi) => match nvapi.display_handle(&path.gdi_name) {
                     Ok(handle) => match nvapi.dvc_info(handle) {
-                        Ok(info) => (Some(handle), Some(info.range())),
+                        Ok(info) => (Some(handle), Some(info)),
                         Err(err) => {
                             notes.push(format!("NVIDIA driver refused digital vibrance: {err}"));
                             (Some(handle), None)
@@ -115,6 +119,7 @@ impl ColorBackend for WindowsBackend {
                     (None, None)
                 }
             };
+            let vibrance = dvc.map(|info| info.range());
 
             let gamma_ramp = gdi::read_ramp(&path.gdi_name).is_ok();
             if !gamma_ramp {
@@ -154,6 +159,7 @@ impl ColorBackend for WindowsBackend {
                 Target {
                     gdi_name: path.gdi_name,
                     nv_display,
+                    dvc_api: dvc.map(|info| info.api),
                 },
             );
         }
@@ -161,7 +167,7 @@ impl ColorBackend for WindowsBackend {
     }
 
     fn read_vibrance(&mut self, id: &DisplayId) -> Result<i32, BackendError> {
-        let (nvapi, handle) = self.nv_display(id)?;
+        let (nvapi, handle, _) = self.nv_display(id)?;
         Ok(nvapi
             .dvc_info(handle)
             .map_err(BackendError::Failure)?
@@ -169,9 +175,9 @@ impl ColorBackend for WindowsBackend {
     }
 
     fn write_vibrance(&mut self, id: &DisplayId, level: i32) -> Result<(), BackendError> {
-        let (nvapi, handle) = self.nv_display(id)?;
+        let (nvapi, handle, api) = self.nv_display(id)?;
         nvapi
-            .set_dvc_level(handle, level)
+            .set_dvc_level(handle, api, level)
             .map_err(BackendError::Rejected)
     }
 

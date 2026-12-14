@@ -1,0 +1,16 @@
+[package]
+name = "npt-engine"
+description = "Applies profiles and the validated default to displays for NVIDIA Profile Toggler"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+npt-core.workspace = true
+npt-display.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

@@ -10,7 +10,8 @@ Switch display color profiles — NVIDIA digital vibrance, brightness, contrast 
 
 - **Instant switching**: settings are applied in-process, with no helper executable and no reset flash.
 - **Verified**: every change is read back; if Windows or the driver rejects it, you are told why.
-- **Safe**: your original display state is restored on exit, and on the next start after a crash.
+- **Safe**: on first run you validate your current display settings as **Default**; it is restored on exit,
+  on the next start after a crash, and with a reset hotkey. Re-run the setup any time from the settings.
 - **Works on any Windows 10/11 PC**: NVIDIA or not, single or multi-monitor, SDR or HDR. Features a display cannot support are disabled with an explanation.
 - **Anti-cheat friendly**: no injection, no graphics hooks; only the same driver and Windows APIs the NVIDIA Control Panel uses.
 - **Small**: a single executable, no runtime to install, no network access, no telemetry.
@@ -44,8 +45,9 @@ cargo build --release --target x86_64-pc-windows-gnu -p nvidia-profile-toggler
 
 | Crate | Purpose |
 |---|---|
-| `crates/core` | Profiles, settings and hotkey logic. Pure Rust, tested on any platform. |
-| `crates/display` | Display enumeration and color backends (NVAPI, GDI gamma ramp). |
+| `crates/core` | Profiles, settings, hotkeys, the validated default, legacy import, file storage. Pure Rust, tested on any platform. |
+| `crates/display` | Display enumeration and color backends (NVAPI, GDI gamma ramp), verified application. |
+| `crates/engine` | Owns the color state: runs hotkey actions, applies profiles and the validated default. |
 | `crates/platform` | Windows integration: single instance, autostart, system notifications. |
 | `crates/app` | The executable: Slint UI and tray icon. |
 

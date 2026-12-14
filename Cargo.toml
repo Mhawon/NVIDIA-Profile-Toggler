@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/display", "crates/platform", "crates/app"]
-default-members = ["crates/core", "crates/display", "crates/platform"]
+members = ["crates/core", "crates/display", "crates/engine", "crates/platform", "crates/app"]
+default-members = ["crates/core", "crates/display", "crates/engine", "crates/platform"]
 
 [workspace.package]
 version = "0.1.0"
@@ -13,6 +13,7 @@ rust-version = "1.85"
 [workspace.dependencies]
 npt-core = { path = "crates/core" }
 npt-display = { path = "crates/display" }
+npt-engine = { path = "crates/engine" }
 npt-platform = { path = "crates/platform" }
 anyhow = "1"
 thiserror = "2"
