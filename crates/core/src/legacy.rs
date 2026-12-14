@@ -86,9 +86,15 @@ pub fn import(json: &str) -> Result<Imported, String> {
             ),
         };
         id_map.push((p.id.to_ascii_lowercase(), id.clone()));
+        // "Default" now names the validated default: keep the two apart.
+        let name = if id == "legacy-default" {
+            format!("{} (previous app)", p.name)
+        } else {
+            p.name
+        };
         config.profiles.push(Profile {
             id,
-            name: p.name,
+            name,
             color,
             displays: Displays::All,
         });

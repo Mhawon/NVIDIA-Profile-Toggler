@@ -2,7 +2,10 @@
 //! exist for troubleshooting only.
 
 pub enum Command {
-    Gui,
+    /// Start the app. `background`: no window unless the setup is needed.
+    Gui {
+        background: bool,
+    },
     Version,
     Help,
     Diagnose {
@@ -21,6 +24,7 @@ USAGE:
 With no option, starts the app (tray icon and window).
 
 OPTIONS:
+    --background          Start in the system tray without showing the window
     --diagnose            Print a compatibility report (read-only)
         --write-test      Also test writing vibrance and gamma curves on every display,
                           then restore them. Screens flicker briefly.
@@ -47,6 +51,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Command, String> 
     };
 
     let known = [
+        "--background",
         "--diagnose",
         "--write-test",
         "--output",
@@ -79,7 +84,9 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Command, String> 
     } else if has("--write-test") || output.is_some() {
         return Err("--write-test and --output go with --diagnose".into());
     } else {
-        Command::Gui
+        Command::Gui {
+            background: has("--background"),
+        }
     })
 }
 
@@ -93,7 +100,11 @@ mod tests {
 
     #[test]
     fn parses_commands() {
-        assert!(matches!(p(&[]), Ok(Command::Gui)));
+        assert!(matches!(p(&[]), Ok(Command::Gui { background: false })));
+        assert!(matches!(
+            p(&["--background"]),
+            Ok(Command::Gui { background: true })
+        ));
         assert!(matches!(p(&["--reset"]), Ok(Command::Reset)));
         assert!(matches!(
             p(&["--diagnose", "--write-test", "--output", "r.txt"]),

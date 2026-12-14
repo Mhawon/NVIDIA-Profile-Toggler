@@ -26,26 +26,31 @@ pub enum StoreError {
     Serialize(String),
 }
 
-/// Reads a TOML file. `Ok(None)` when it does not exist.
+/// Reads a TOML file. `Ok(None)` when it does not exist. An invalid file is moved
+/// aside (see [`StoreError::Invalid`]) so that saving defaults never destroys it.
 pub fn load<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, StoreError> {
-    let text = match fs::read_to_string(path) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(source) => {
-            return Err(StoreError::Io {
-                path: path.to_owned(),
-                source,
-            });
-        }
-    };
-    toml::from_str(&text).map(Some).map_err(|e| {
-        let kept_as = set_aside(path);
-        StoreError::Invalid {
+    match read(path)? {
+        None => Ok(None),
+        Some(Ok(value)) => Ok(Some(value)),
+        Some(Err(message)) => Err(StoreError::Invalid {
             path: path.to_owned(),
-            message: e.to_string(),
-            kept_as,
-        }
-    })
+            message,
+            kept_as: set_aside(path),
+        }),
+    }
+}
+
+/// Reads a TOML file without touching it: `Some(Err(message))` when it does not parse.
+/// Used to reload a file the user is editing, where a typo must not move it away.
+pub fn read<T: DeserializeOwned>(path: &Path) -> Result<Option<Result<T, String>>, StoreError> {
+    match fs::read_to_string(path) {
+        Ok(text) => Ok(Some(toml::from_str(&text).map_err(|e| e.to_string()))),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(source) => Err(StoreError::Io {
+            path: path.to_owned(),
+            source,
+        }),
+    }
 }
 
 /// Writes a TOML file atomically: a crash mid-write never leaves a truncated file.

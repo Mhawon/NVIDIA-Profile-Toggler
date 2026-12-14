@@ -3,6 +3,8 @@
 //! It is driven from a single thread: hotkeys, tray, UI and system notifications send
 //! it commands rather than touching displays themselves, so nothing can race.
 
+pub mod service;
+
 use npt_core::{Action, Baseline, Config, DEFAULT_PROFILE, DisplayBaseline, GammaRamp, StoredRamp};
 use npt_display::apply::{self, ApplyReport, Outcome};
 use npt_display::{BackendError, ColorBackend, DisplayInfo};

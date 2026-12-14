@@ -75,7 +75,9 @@ jobs:
           CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUNNER: wine
         run: |
           xvfb-run -a wineboot --init
-          cargo test --locked --target "$WIN_TARGET" --workspace
+          wineserver -w
+          # Some tests create (hidden) windows: they need a display.
+          xvfb-run -a cargo test --locked --target "$WIN_TARGET" --workspace
           wineserver -w
       - name: Build release
         run: cargo build --release --locked --target "$WIN_TARGET" -p nvidia-profile-toggler
@@ -96,6 +98,11 @@ jobs:
           code=$?
           set -e
           if [ "$code" -ne 124 ]; then echo "app exited early with code $code"; exit 1; fi
+          wineserver -k || true
+          log=$(find "$HOME/.wine" -path "*NVIDIA Profile Toggler/logs/*" -name "*.log" -exec cat {} +)
+          echo "$log"
+          echo "$log" | grep -q "starting v" || { echo "the app did not log its startup"; exit 1; }
+          if echo "$log" | grep -qi "panic"; then echo "the app panicked"; exit 1; fi
       - name: Package
         run: |
           version=$(cargo metadata --no-deps --format-version 1 \

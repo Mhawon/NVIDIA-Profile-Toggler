@@ -15,9 +15,11 @@ path = "src/main.rs"
 npt-core.workspace = true
 npt-display.workspace = true
 npt-platform.workspace = true
+npt-engine.workspace = true
 anyhow.workspace = true
 tracing.workspace = true
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tracing-appender = "0.2"
 slint = { version = "1.19", default-features = false, features = [
     "std",
     "compat-1-2",
@@ -25,6 +27,8 @@ slint = { version = "1.19", default-features = false, features = [
     "backend-winit",
     "renderer-femtovg",
     "renderer-software",
+    # Only to bring the window to the front when a second instance is started.
+    "unstable-winit-030",
 ] }
 tray-icon = "0.28"
 

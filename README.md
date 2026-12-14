@@ -4,7 +4,7 @@ Switch display color profiles — NVIDIA digital vibrance, brightness, contrast 
 
 > **Status: early development.** This is a ground-up rewrite in Rust of the original C#/Avalonia app
 > (kept on the [`legacy-csharp`](../../src/branch/legacy-csharp) branch). Display detection and the
-> color backends work; profiles, hotkeys and the full UI are next.
+> app runs in the tray with global hotkeys and the Default setup; the profile and hotkey editors are next.
 
 ## Goals
 
@@ -15,6 +15,37 @@ Switch display color profiles — NVIDIA digital vibrance, brightness, contrast 
 - **Works on any Windows 10/11 PC**: NVIDIA or not, single or multi-monitor, SDR or HDR. Features a display cannot support are disabled with an explanation.
 - **Anti-cheat friendly**: no injection, no graphics hooks; only the same driver and Windows APIs the NVIDIA Control Panel uses.
 - **Small**: a single executable, no runtime to install, no network access, no telemetry.
+
+## Usage
+
+On first start, the setup shows what your displays use now: validate it as your **Default**
+(or pick the driver defaults). Then use the hotkeys or the tray menu to switch profiles.
+
+Profiles and hotkeys live in `config.toml` (button *Edit config file*); changes are picked up as
+soon as the file is saved. Until the in-app editors arrive, an example:
+
+```toml
+[[profiles]]
+id = "tarkov"
+name = "Tarkov"
+vibrance = 90        # 0–100, 50 is the driver default
+brightness = 0.55    # 0–1, 0.5 is neutral
+contrast = 0.7       # 0–1, 0.5 is neutral
+gamma = 2.8          # 0.4–2.8, 1.0 is neutral
+
+[[hotkeys]]
+keys = "Ctrl+F3"
+action = { toggle = ["default", "tarkov"] }   # or { switch = "id" }, { cycle = [...] }, "reset"
+```
+
+`default` always means your validated Default. The previous app's `config.json`, if placed next to
+the executable, is imported on first start.
+
+Files: `%APPDATA%\NVIDIA Profile Toggler\config.toml`; Default, session and logs (kept 7 days) in
+`%LOCALAPPDATA%\NVIDIA Profile Toggler`. Put an empty file named `portable` next to the executable
+to keep everything in a `data` folder beside it instead.
+
+`--background` starts the app in the tray without its window (used by *Start with Windows*).
 
 ## Troubleshooting
 

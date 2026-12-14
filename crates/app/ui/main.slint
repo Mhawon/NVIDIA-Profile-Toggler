@@ -1,37 +1,411 @@
-import { Button, VerticalBox } from "std-widgets.slint";
+import { Button, CheckBox, ScrollView, Palette } from "std-widgets.slint";
+
+export struct DisplayRow {
+    name: string,
+    details: string,
+    vibrance: string,
+    curve: string,
+    mode: string,
+    notes: string,
+}
+
+export struct ProfileRow {
+    id: string,
+    name: string,
+    summary: string,
+    active: bool,
+}
+
+export struct HotkeyRow {
+    keys: string,
+    action: string,
+    state: string,
+    ok: bool,
+}
+
+component Card inherits Rectangle {
+    background: Palette.alternate-background;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Palette.border;
+}
+
+component SectionTitle inherits Text {
+    font-size: 15px;
+    font-weight: 600;
+}
+
+component Muted inherits Text {
+    opacity: 0.7;
+    wrap: word-wrap;
+}
+
+component Banner inherits Rectangle {
+    in property <string> text;
+    in property <bool> error;
+    callback dismissed();
+    background: error ? #c4314b30 : #0f6cbd26;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: error ? #c4314b : #0f6cbd;
+    HorizontalLayout {
+        padding: 10px;
+        spacing: 8px;
+        Text {
+            text: root.text;
+            wrap: word-wrap;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        Button {
+            text: "×";
+            width: 32px;
+            clicked => { root.dismissed(); }
+        }
+    }
+}
+
+component DisplayCard inherits Card {
+    in property <DisplayRow> info;
+    VerticalLayout {
+        padding: 12px;
+        spacing: 4px;
+        Text {
+            text: info.name;
+            font-size: 14px;
+            font-weight: 600;
+        }
+        Muted { text: info.details; font-size: 11px; }
+        GridLayout {
+            spacing-horizontal: 12px;
+            spacing-vertical: 2px;
+            padding-top: 6px;
+            Row {
+                Muted { text: "Digital vibrance"; }
+                Text { text: info.vibrance; wrap: word-wrap; horizontal-stretch: 1; }
+            }
+            Row {
+                Muted { text: "Color curve"; }
+                Text { text: info.curve; wrap: word-wrap; horizontal-stretch: 1; }
+            }
+            Row {
+                Muted { text: "Color mode"; }
+                Text { text: info.mode; wrap: word-wrap; horizontal-stretch: 1; }
+            }
+        }
+        if info.notes != "": Muted {
+            text: info.notes;
+            font-size: 11px;
+        }
+    }
+}
+
+component SetupPage inherits VerticalLayout {
+    in property <[DisplayRow]> displays;
+    in property <bool> has-default;
+    callback use-current();
+    callback use-driver-defaults();
+    callback cancel();
+    callback refresh();
+
+    spacing: 12px;
+    Text {
+        text: "Set your Default";
+        font-size: 20px;
+        font-weight: 700;
+    }
+    Muted {
+        text: "This is what your displays show right now. Validate it as your Default: the app restores it when you quit, when you use Reset, and after a crash. Hotkeys can also switch back to it.";
+    }
+    for d in displays: DisplayCard { info: d; }
+    if displays.length == 0: Muted { text: "No active display was found."; }
+    Muted {
+        text: "If your colors currently look wrong (left over from another tool), use the driver defaults instead: vibrance at the driver's default and an unmodified color curve.";
+        font-size: 11px;
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: end;
+        Button {
+            text: "Refresh";
+            clicked => { root.refresh(); }
+        }
+        if has-default: Button {
+            text: "Cancel";
+            clicked => { root.cancel(); }
+        }
+        Button {
+            text: "Use driver defaults";
+            clicked => { root.use-driver-defaults(); }
+        }
+        Button {
+            text: "Use current settings";
+            primary: true;
+            clicked => { root.use-current(); }
+        }
+    }
+}
+
+component ProfileCard inherits Card {
+    in property <ProfileRow> info;
+    callback apply(string);
+    border-color: info.active ? Palette.accent-background : Palette.border;
+    border-width: info.active ? 2px : 1px;
+    HorizontalLayout {
+        padding: 10px;
+        spacing: 10px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            Text {
+                text: info.name + (info.active ? "  ·  active" : "");
+                font-weight: 600;
+            }
+            Muted { text: info.summary; font-size: 11px; }
+        }
+        Button {
+            text: "Apply";
+            enabled: !info.active;
+            clicked => { root.apply(info.id); }
+        }
+    }
+}
+
+component HomePage inherits VerticalLayout {
+    in property <[ProfileRow]> profiles;
+    in property <[HotkeyRow]> hotkeys;
+    in property <[DisplayRow]> displays;
+    in property <string> problems;
+    in-out property <bool> start-with-windows;
+    in-out property <bool> start-hidden;
+    in-out property <bool> hide-on-close;
+    in-out property <bool> restore-on-exit;
+    in-out property <bool> guard-enabled;
+    callback apply(string);
+    callback settings-changed();
+    callback begin-setup();
+    callback edit-config();
+    callback open-data-folder();
+
+    spacing: 10px;
+
+    if problems != "": Banner {
+        text: "Problems in config.toml:\n" + problems;
+        error: true;
+    }
+
+    SectionTitle { text: "Profiles"; }
+    for p in profiles: ProfileCard {
+        info: p;
+        apply(id) => { root.apply(id); }
+    }
+    if profiles.length <= 1: Muted {
+        text: "No profile yet. Profile editing arrives in the next version; for now, profiles can be added in config.toml (Edit config file below), or imported from the previous app.";
+        font-size: 11px;
+    }
+
+    SectionTitle { text: "Hotkeys"; }
+    Card {
+        VerticalLayout {
+            padding: 10px;
+            spacing: 6px;
+            for h in hotkeys: HorizontalLayout {
+                spacing: 10px;
+                Text {
+                    text: h.keys;
+                    font-weight: 600;
+                    min-width: 110px;
+                }
+                Text {
+                    text: h.action;
+                    wrap: word-wrap;
+                    horizontal-stretch: 1;
+                }
+                Text {
+                    text: h.state;
+                    color: h.ok ? Palette.foreground : #c4314b;
+                    opacity: h.ok ? 0.6 : 1;
+                    wrap: word-wrap;
+                    max-width: 220px;
+                }
+            }
+            if hotkeys.length == 0: Muted { text: "No hotkey configured."; }
+        }
+    }
+
+    SectionTitle { text: "Displays"; }
+    for d in displays: DisplayCard { info: d; }
+
+    SectionTitle { text: "Settings"; }
+    Card {
+        VerticalLayout {
+            padding: 10px;
+            spacing: 2px;
+            CheckBox {
+                text: "Start with Windows";
+                checked <=> root.start-with-windows;
+                toggled => { root.settings-changed(); }
+            }
+            CheckBox {
+                text: "Start hidden in the system tray";
+                checked <=> root.start-hidden;
+                toggled => { root.settings-changed(); }
+            }
+            CheckBox {
+                text: "Closing the window keeps the app running in the tray";
+                checked <=> root.hide-on-close;
+                toggled => { root.settings-changed(); }
+            }
+            CheckBox {
+                text: "Restore Default when the app quits";
+                checked <=> root.restore-on-exit;
+                toggled => { root.settings-changed(); }
+            }
+            CheckBox {
+                text: "Re-apply the active profile after display changes, sleep and unlock";
+                checked <=> root.guard-enabled;
+                toggled => { root.settings-changed(); }
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Button {
+            text: "Setup Default…";
+            clicked => { root.begin-setup(); }
+        }
+        Button {
+            text: "Edit config file";
+            clicked => { root.edit-config(); }
+        }
+        Button {
+            text: "Open data folder";
+            clicked => { root.open-data-folder(); }
+        }
+    }
+}
 
 export component MainWindow inherits Window {
     title: "NVIDIA Profile Toggler";
     icon: @image-url("../../../assets/icon.png");
-    preferred-width: 420px;
-    preferred-height: 260px;
+    preferred-width: 640px;
+    preferred-height: 720px;
+    min-width: 480px;
+    min-height: 400px;
 
     in property <string> version;
+    in property <string> active-name;
+    in property <string> message;
+    in property <string> fatal;
+    in property <bool> setup-open;
+    in property <bool> has-default;
+    in property <[DisplayRow]> setup-displays;
+    in property <[DisplayRow]> displays;
+    in property <[ProfileRow]> profiles;
+    in property <[HotkeyRow]> hotkeys;
+    in property <string> problems;
+    in-out property <bool> start-with-windows;
+    in-out property <bool> start-hidden;
+    in-out property <bool> hide-on-close;
+    in-out property <bool> restore-on-exit;
+    in-out property <bool> guard-enabled;
+
+    callback apply(string);
+    callback begin-setup();
+    callback use-current();
+    callback use-driver-defaults();
+    callback cancel-setup();
+    callback settings-changed();
+    callback edit-config();
+    callback open-data-folder();
+    callback dismiss-message();
     callback quit-requested();
 
-    VerticalBox {
-        alignment: center;
-        Text {
-            text: "NVIDIA Profile Toggler";
-            font-size: 22px;
-            font-weight: 700;
-            horizontal-alignment: center;
+    VerticalLayout {
+        Rectangle {
+            background: Palette.alternate-background;
+            HorizontalLayout {
+                padding: 12px;
+                padding-left: 16px;
+                spacing: 10px;
+                Image {
+                    source: @image-url("../../../assets/icon.png");
+                    width: 28px;
+                    height: 28px;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    Text {
+                        text: "NVIDIA Profile Toggler";
+                        font-size: 16px;
+                        font-weight: 700;
+                    }
+                    Muted {
+                        text: root.active-name == "" ? "No profile applied yet" : "Active: " + root.active-name;
+                        font-size: 12px;
+                    }
+                }
+                Button {
+                    text: "Quit";
+                    clicked => { root.quit-requested(); }
+                }
+            }
         }
-        Text {
-            text: "v" + root.version + " — early development build";
-            opacity: 0.7;
-            horizontal-alignment: center;
+        Rectangle { height: 1px; background: Palette.border; }
+
+        ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                padding: 16px;
+                spacing: 12px;
+                alignment: start;
+
+                if root.fatal != "": Banner {
+                    text: "The app cannot work on this PC:\n" + root.fatal;
+                    error: true;
+                }
+                if root.message != "": Banner {
+                    text: root.message;
+                    dismissed => { root.dismiss-message(); }
+                }
+
+                if root.setup-open: SetupPage {
+                    displays: root.setup-displays;
+                    has-default: root.has-default;
+                    use-current => { root.use-current(); }
+                    use-driver-defaults => { root.use-driver-defaults(); }
+                    cancel => { root.cancel-setup(); }
+                    refresh => { root.begin-setup(); }
+                }
+                if !root.setup-open && root.fatal == "": HomePage {
+                    profiles: root.profiles;
+                    hotkeys: root.hotkeys;
+                    displays: root.displays;
+                    problems: root.problems;
+                    start-with-windows <=> root.start-with-windows;
+                    start-hidden <=> root.start-hidden;
+                    hide-on-close <=> root.hide-on-close;
+                    restore-on-exit <=> root.restore-on-exit;
+                    guard-enabled <=> root.guard-enabled;
+                    apply(id) => { root.apply(id); }
+                    settings-changed => { root.settings-changed(); }
+                    begin-setup => { root.begin-setup(); }
+                    edit-config => { root.edit-config(); }
+                    open-data-folder => { root.open-data-folder(); }
+                }
+            }
         }
-        Text {
-            text: "Closing this window keeps the app running in the system tray.";
-            wrap: word-wrap;
-            horizontal-alignment: center;
-        }
+
         HorizontalLayout {
-            alignment: center;
-            Button {
-                text: "Quit";
-                clicked => { root.quit-requested(); }
+            padding-right: 10px;
+            height: 18px;
+            Muted {
+                text: "v" + root.version;
+                font-size: 10px;
+                horizontal-alignment: right;
+                vertical-alignment: center;
             }
         }
     }
