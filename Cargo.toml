@@ -1,0 +1,32 @@
+[workspace]
+resolver = "3"
+members = ["crates/core", "crates/display", "crates/platform", "crates/app"]
+default-members = ["crates/core", "crates/display", "crates/platform"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+repository = "http://192.168.1.166:3000/mhaw/nvidia-profile-toggler"
+rust-version = "1.85"
+
+[workspace.dependencies]
+npt-core = { path = "crates/core" }
+npt-display = { path = "crates/display" }
+npt-platform = { path = "crates/platform" }
+anyhow = "1"
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+tracing = "0.1"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

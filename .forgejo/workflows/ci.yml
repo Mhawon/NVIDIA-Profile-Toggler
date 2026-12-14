@@ -1,0 +1,95 @@
+# Builds and checks everything on the Linux runner; the Windows binary is cross-compiled
+# with mingw-w64 and smoke-tested under Wine.
+name: CI
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  WIN_TARGET: x86_64-pc-windows-gnu
+
+jobs:
+  check:
+    name: Lint & test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        run: |
+          curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: check-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: check-
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Clippy (platform-independent crates)
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Test
+        run: cargo test
+
+  windows:
+    name: Windows x64 build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchains
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 wine wine64 xvfb xauth zip
+          curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: windows-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: windows-
+      - name: Clippy (Windows target, whole workspace)
+        run: cargo clippy --target "$WIN_TARGET" --workspace --all-targets -- -D warnings
+      - name: Build release
+        run: cargo build --release --locked --target "$WIN_TARGET" -p nvidia-profile-toggler
+      - name: Smoke test under Wine
+        env:
+          WINEDEBUG: -all
+          SLINT_BACKEND: winit-software
+        run: |
+          exe="target/$WIN_TARGET/release/nvidia-profile-toggler.exe"
+          wine "$exe" --version
+          # The app must still be running after 15 s (exit 124 = killed by timeout).
+          set +e
+          timeout 15 xvfb-run -a wine "$exe"
+          code=$?
+          set -e
+          if [ "$code" -ne 124 ]; then echo "app exited early with code $code"; exit 1; fi
+      - name: Package
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 \
+            | python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"]=="nvidia-profile-toggler"))')
+          mkdir -p dist
+          cp "target/$WIN_TARGET/release/nvidia-profile-toggler.exe" dist/
+          cp LICENSE README.md dist/
+          (cd dist && zip -q "../NVIDIA-Profile-Toggler-$version-win-x64.zip" ./* && cd .. && sha256sum NVIDIA-Profile-Toggler-*.zip > SHA256SUMS)
+          ls -la NVIDIA-Profile-Toggler-*.zip SHA256SUMS
+      - uses: actions/upload-artifact@v3
+        with:
+          name: nvidia-profile-toggler-win-x64
+          path: |
+            NVIDIA-Profile-Toggler-*.zip
+            SHA256SUMS

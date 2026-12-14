@@ -1,0 +1,5 @@
+#include <winuser.h>
+
+// Ordinal 1 is used by the tray icon (Icon::from_resource(1, ..)).
+1 ICON "../../../assets/icon.ico"
+1 RT_MANIFEST "app.manifest"

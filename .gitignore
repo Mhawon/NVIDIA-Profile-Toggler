@@ -1,27 +1,3 @@
-# Build outputs
-**/bin/
-**/obj/
-
-# Logs and crash dumps
+/target
+/dist
 *.log
-debug_log.txt
-AVALONIA_FATAL_ERROR.txt
-
-# Local runtime config
-config.json
-
-# Local archives
-*.zip
-
-# IDE files
-*.user
-*.suo
-.idea/
-.vs/
-
-# Local backups
-Backup/
-
-# Editor backup files
-*.bak
-*.bqk

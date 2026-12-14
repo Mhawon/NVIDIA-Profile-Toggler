@@ -1,0 +1,36 @@
+[package]
+name = "nvidia-profile-toggler"
+description = "Switch NVIDIA color profiles (vibrance, brightness, contrast, gamma) with global hotkeys"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+build = "build.rs"
+
+[[bin]]
+name = "nvidia-profile-toggler"
+path = "src/main.rs"
+
+[dependencies]
+npt-core.workspace = true
+npt-display.workspace = true
+npt-platform.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+slint = { version = "1.19", default-features = false, features = [
+    "std",
+    "compat-1-2",
+    "accessibility",
+    "backend-winit",
+    "renderer-femtovg",
+    "renderer-software",
+] }
+tray-icon = "0.28"
+
+[build-dependencies]
+slint-build = "1.19"
+embed-resource = "3"
+
+[lints]
+workspace = true
