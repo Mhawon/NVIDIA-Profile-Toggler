@@ -3,7 +3,8 @@
 Switch display color profiles — NVIDIA digital vibrance, brightness, contrast and gamma — with global hotkeys.
 
 > **Status: early development.** This is a ground-up rewrite in Rust of the original C#/Avalonia app
-> (kept on the [`legacy-csharp`](../../src/branch/legacy-csharp) branch). It does not apply profiles yet.
+> (kept on the [`legacy-csharp`](../../src/branch/legacy-csharp) branch). Display detection and the
+> color backends work; profiles, hotkeys and the full UI are next.
 
 ## Goals
 
@@ -13,6 +14,18 @@ Switch display color profiles — NVIDIA digital vibrance, brightness, contrast 
 - **Works on any Windows 10/11 PC**: NVIDIA or not, single or multi-monitor, SDR or HDR. Features a display cannot support are disabled with an explanation.
 - **Anti-cheat friendly**: no injection, no graphics hooks; only the same driver and Windows APIs the NVIDIA Control Panel uses.
 - **Small**: a single executable, no runtime to install, no network access, no telemetry.
+
+## Troubleshooting
+
+Run a compatibility report from a terminal in the app folder:
+
+```
+nvidia-profile-toggler.exe --diagnose                 # read-only
+nvidia-profile-toggler.exe --diagnose --write-test    # also tests writes, then restores
+nvidia-profile-toggler.exe --reset                    # back to neutral colors on every display
+```
+
+Please attach the `--diagnose --write-test` report to bug reports.
 
 ## Building
 

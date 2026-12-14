@@ -69,6 +69,13 @@ jobs:
           restore-keys: windows-
       - name: Clippy (Windows target, whole workspace)
         run: cargo clippy --target "$WIN_TARGET" --workspace --all-targets -- -D warnings
+      - name: Test (Windows target, under Wine)
+        env:
+          WINEDEBUG: -all
+          CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUNNER: wine
+        run: |
+          xvfb-run -a wineboot --init
+          cargo test --locked --target "$WIN_TARGET" --workspace
       - name: Build release
         run: cargo build --release --locked --target "$WIN_TARGET" -p nvidia-profile-toggler
       - name: Smoke test under Wine
@@ -76,8 +83,9 @@ jobs:
           WINEDEBUG: -all
         run: |
           exe="target/$WIN_TARGET/release/nvidia-profile-toggler.exe"
-          xvfb-run -a wineboot --init
           wine "$exe" --version
+          # No NVIDIA driver and no gamma ramp under Wine: must degrade, not fail.
+          wine "$exe" --diagnose --write-test
           # Window + tray must come up and stay alive for 15 s (exit 124 = killed by timeout).
           set +e
           timeout 15 xvfb-run -a wine "$exe"

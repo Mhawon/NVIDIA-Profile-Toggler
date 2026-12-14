@@ -1,51 +1,94 @@
 //! Display enumeration and color backends.
 //!
-//! Real backends (NVAPI digital vibrance, GDI gamma ramp, experimental NVAPI CSC)
-//! land in phase 1. This crate already defines the backend contract and a mock
-//! implementation so the engine can be developed and tested on any platform.
+//! A [`ColorBackend`] exposes low-level reads and writes (vibrance level, gamma ramp).
+//! [`apply::apply`] builds on it to apply a profile with read-back verification, the
+//! same way for every backend, so the logic is tested once against [`mock::MockBackend`].
 
+pub mod apply;
+pub mod edid;
+pub mod identity;
 pub mod mock;
+#[cfg(windows)]
+pub mod windows;
 
-use npt_core::ColorSettings;
+use npt_core::GammaRamp;
 
-/// Stable identifier of a physical display (derived from EDID on Windows).
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+/// Stable identifier of a physical monitor, derived from its EDID (see [`identity`]).
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct DisplayId(pub String);
 
-/// What a backend can do on a given display.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Capabilities {
-    pub vibrance: bool,
-    pub gamma_curve: bool,
+impl std::fmt::Display for DisplayId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
 }
 
-/// Outcome of applying settings to one display.
+/// How Windows currently drives the display's colors.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ColorMode {
+    /// Classic SDR pipeline: gamma ramps apply.
+    Sdr,
+    /// Windows 11 Auto Color Management / wide color gamut on an SDR display.
+    WideColor,
+    /// HDR is on: gamma ramps have no effect.
+    Hdr,
+    /// Could not be determined (older Windows or query failure).
+    Unknown,
+}
+
+/// Digital vibrance range reported by the NVIDIA driver for one display.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VibranceRange {
+    pub min: i32,
+    pub max: i32,
+    pub default: i32,
+}
+
+impl VibranceRange {
+    pub fn clamp(&self, level: i32) -> i32 {
+        level.clamp(self.min, self.max)
+    }
+}
+
+/// Everything known about one active display.
 #[derive(Debug, Clone, PartialEq)]
-pub enum ApplyOutcome {
-    /// Written and verified by reading it back.
-    Applied,
-    /// The OS or driver accepted the call but the read-back differs.
-    Rejected { reason: String },
-    /// This display does not support the requested adjustment.
-    Unsupported,
+pub struct DisplayInfo {
+    pub id: DisplayId,
+    /// Monitor name, e.g. "DELL S2721DGF".
+    pub name: String,
+    /// GDI device name such as `\\.\DISPLAY1`. Changes across reconnects: never persist it.
+    pub gdi_name: String,
+    /// Name of the GPU driving the display.
+    pub adapter: String,
+    pub primary: bool,
+    pub color_mode: ColorMode,
+    /// `None` when digital vibrance is not available (non-NVIDIA GPU, driver refusal…).
+    pub vibrance: Option<VibranceRange>,
+    /// Whether this display has a readable gamma ramp.
+    pub gamma_ramp: bool,
+    /// Human-readable explanations for missing capabilities.
+    pub notes: Vec<String>,
 }
 
 #[derive(Debug, thiserror::Error)]
 pub enum BackendError {
-    #[error("unknown display {0:?}")]
+    #[error("unknown display {0}")]
     UnknownDisplay(DisplayId),
-    #[error("backend failure: {0}")]
+    #[error("not supported on this display: {0}")]
+    Unsupported(String),
+    /// The call itself was refused (e.g. `SetDeviceGammaRamp` returned FALSE).
+    #[error("rejected: {0}")]
+    Rejected(String),
+    #[error("{0}")]
     Failure(String),
 }
 
-/// A way to read and write color settings on displays.
+/// Low-level access to the color controls of the active displays.
 pub trait ColorBackend {
-    fn displays(&self) -> Result<Vec<DisplayId>, BackendError>;
-    fn capabilities(&self, display: &DisplayId) -> Result<Capabilities, BackendError>;
-    fn read(&self, display: &DisplayId) -> Result<ColorSettings, BackendError>;
-    fn apply(
-        &mut self,
-        display: &DisplayId,
-        settings: &ColorSettings,
-    ) -> Result<ApplyOutcome, BackendError>;
+    /// Re-enumerates the active displays and their capabilities.
+    fn displays(&mut self) -> Result<Vec<DisplayInfo>, BackendError>;
+    fn read_vibrance(&mut self, display: &DisplayId) -> Result<i32, BackendError>;
+    fn write_vibrance(&mut self, display: &DisplayId, level: i32) -> Result<(), BackendError>;
+    fn read_ramp(&mut self, display: &DisplayId) -> Result<GammaRamp, BackendError>;
+    fn write_ramp(&mut self, display: &DisplayId, ramp: &GammaRamp) -> Result<(), BackendError>;
 }

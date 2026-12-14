@@ -12,3 +12,14 @@ thiserror.workspace = true
 
 [lints]
 workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.101", features = [
+    "Win32_Foundation",
+    "Win32_Devices_Display",
+    "Win32_Graphics_Gdi",
+    "Win32_UI_ColorSystem",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
+] }
+tracing.workspace = true

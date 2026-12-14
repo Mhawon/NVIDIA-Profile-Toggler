@@ -3,7 +3,8 @@ use serde::{Deserialize, Serialize};
 /// The color adjustments a profile applies to a display.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct ColorSettings {
-    /// NVIDIA digital vibrance, 0-100 (50 is the driver default on most GPUs).
+    /// NVIDIA digital vibrance as the driver's raw level, clamped to the range the driver
+    /// reports (0-100 with default 50 on current GPUs, like the NVIDIA Control Panel).
     pub vibrance: u8,
     /// 0.0-1.0, 0.5 is neutral.
     pub brightness: f32,

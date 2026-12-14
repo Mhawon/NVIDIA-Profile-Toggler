@@ -1,5 +1,6 @@
 use anyhow::{Context, Result};
 use windows::Win32::Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE};
+use windows::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::core::HSTRING;
 
@@ -29,4 +30,12 @@ impl Drop for SingleInstance {
         // SAFETY: the handle is owned by this value and closed exactly once.
         unsafe { CloseHandle(self.0) }.ok();
     }
+}
+
+/// The app is a GUI-subsystem executable, so it has no console. When it is started
+/// from a terminal for a command-line action, attach to that terminal so output shows.
+/// Harmless if there is no parent console or output is already redirected.
+pub fn attach_parent_console() {
+    // SAFETY: no preconditions; failure just means there is no console to attach to.
+    let _ = unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
 }

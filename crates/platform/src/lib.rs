@@ -5,7 +5,7 @@
 mod windows_impl;
 
 #[cfg(windows)]
-pub use windows_impl::SingleInstance;
+pub use windows_impl::{SingleInstance, attach_parent_console};
 
 /// Name of the system-wide mutex that guards against a second running instance.
 pub const INSTANCE_MUTEX_NAME: &str = "Local\\NvidiaProfileToggler.SingleInstance";
