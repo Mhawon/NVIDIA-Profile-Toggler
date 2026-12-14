@@ -1,0 +1,46 @@
+# Construit l'application Windows (win-x64) sur le runner Linux, avec le SDK .NET
+# officiel de Microsoft (il contient le SDK Windows Desktop, absent du .NET d'Ubuntu).
+name: Build
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows x64
+    runs-on: ubuntu-latest
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Installer le SDK .NET 8
+        run: |
+          curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh
+          bash /tmp/dotnet-install.sh --channel 8.0 --install-dir "$HOME/.dotnet"
+          echo "$HOME/.dotnet" >> "$GITHUB_PATH"
+      - name: Publier l'application
+        run: >
+          dotnet publish NVCP_Avalonia/NVCP_Avalonia.csproj -r win-x64 -c Release
+          -p:PublishSingleFile=true -p:SelfContained=true -p:EnableWindowsTargeting=true
+          -o dist/NVIDIA-Profile-Toggler
+      - name: Publier ColorApplier
+        run: >
+          dotnet publish ColorApplier/ColorApplier.csproj -r win-x64 -c Release
+          -p:SelfContained=true -p:EnableWindowsTargeting=true
+          -o dist/NVIDIA-Profile-Toggler/ColorApplier
+      - name: Archiver
+        run: |
+          cd dist
+          python3 -c "import shutil; shutil.make_archive('NVIDIA-Profile-Toggler-win-x64', 'zip', '.', 'NVIDIA-Profile-Toggler')"
+          ls -la
+      - uses: actions/upload-artifact@v3
+        with:
+          name: NVIDIA-Profile-Toggler-win-x64
+          path: dist/NVIDIA-Profile-Toggler-win-x64.zip
