@@ -224,7 +224,9 @@ component ProfileEditor inherits VerticalLayout {
     in-out property <float> contrast;
     in-out property <float> gamma;
     in-out property <bool> all-displays;
-    in-out property <bool> preview;
+    in-out property <bool> live;
+    in property <image> preview-image;
+    in property <string> preview-note;
     callback changed();
     callback display-toggled(int, bool);
     callback neutral();
@@ -319,6 +321,31 @@ component ProfileEditor inherits VerticalLayout {
             }
         }
     }
+    Card {
+        VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+            if !root.live: Rectangle {
+                height: 220px;
+                background: #00000010;
+                Image {
+                    width: 100%;
+                    height: 100%;
+                    source: root.preview-image;
+                    image-fit: contain;
+                }
+            }
+            if !root.live: Muted {
+                text: root.preview-note == "" ? "Preparing the preview…" : root.preview-note;
+                font-size: 11px;
+            }
+            CheckBox {
+                text: "Live preview: apply to the screen while editing";
+                checked <=> root.live;
+                toggled => { root.changed(); }
+            }
+        }
+    }
     SectionTitle { text: "Displays"; }
     Card {
         VerticalLayout {
@@ -338,11 +365,6 @@ component ProfileEditor inherits VerticalLayout {
                 }
             }
         }
-    }
-    CheckBox {
-        text: "Preview on screen while editing";
-        checked <=> root.preview;
-        toggled => { root.changed(); }
     }
     if root.error != "": Banner { text: root.error; error: true; dismissed => {} }
     HorizontalLayout {
@@ -647,7 +669,9 @@ export component MainWindow inherits Window {
     in-out property <float> pe-contrast;
     in-out property <float> pe-gamma;
     in-out property <bool> pe-all-displays;
-    in-out property <bool> pe-preview;
+    in-out property <bool> pe-live;
+    in property <image> pe-preview-image;
+    in property <string> pe-preview-note;
     callback pe-changed();
     callback pe-display-toggled(int, bool);
     callback pe-neutral();
@@ -757,7 +781,9 @@ export component MainWindow inherits Window {
                     contrast <=> root.pe-contrast;
                     gamma <=> root.pe-gamma;
                     all-displays <=> root.pe-all-displays;
-                    preview <=> root.pe-preview;
+                    live <=> root.pe-live;
+                    preview-image: root.pe-preview-image;
+                    preview-note: root.pe-preview-note;
                     changed => { root.pe-changed(); }
                     display-toggled(i, on) => { root.pe-display-toggled(i, on); }
                     neutral => { root.pe-neutral(); }

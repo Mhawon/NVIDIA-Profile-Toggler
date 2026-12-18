@@ -1,5 +1,6 @@
 //! The real backend: DisplayConfig for enumeration, GDI gamma ramps, NVAPI for vibrance.
 
+pub mod capture;
 mod gdi;
 pub mod nvapi;
 mod registry;

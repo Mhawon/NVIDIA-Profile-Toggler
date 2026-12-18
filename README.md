@@ -21,8 +21,9 @@ Switch display color profiles — NVIDIA digital vibrance, brightness, contrast 
 On first start, the setup shows what your displays use now: validate it as your **Default**
 (or pick the driver defaults). Then use the hotkeys or the tray menu to switch profiles.
 
-Create and edit profiles from the window: sliders with a live preview on screen, the resulting
-curve, and the displays the profile applies to. Hotkeys are recorded by pressing them, and can
+Create and edit profiles from the window: sliders with a simulated preview on a small
+copy of your screen (or, with *Live preview*, on the screen itself), the resulting curve, and the
+displays the profile applies to. Hotkeys are recorded by pressing them, and can
 switch to a profile, toggle between two, cycle through several, or reset to Default.
 
 Everything is stored in `config.toml` (button *Edit config file*), which can also be edited by
@@ -73,8 +74,11 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 
 # Windows executable (needs the mingw-w64 toolchain)
-cargo build --release --target x86_64-pc-windows-gnu -p nvidia-profile-toggler
+scripts/build-release.sh
 ```
+
+The script puts the executable in `dist/`, then deletes `target/`, which grows to several GB.
+Use `scripts/build-release.sh --keep-cache` to keep it and make the next build faster.
 
 ## Layout
 

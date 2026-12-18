@@ -11,6 +11,7 @@ pub mod hotkey;
 pub mod legacy;
 pub mod profile;
 pub mod session;
+pub mod simulate;
 pub mod store;
 
 pub use action::{Action, DEFAULT_PROFILE};

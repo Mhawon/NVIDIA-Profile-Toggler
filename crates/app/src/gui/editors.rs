@@ -8,12 +8,13 @@ use npt_core::{
     Action, ColorSettings, DEFAULT_PROFILE, Displays, GammaRamp, Hotkey, HotkeyBinding,
 };
 use npt_engine::service::Command;
-use slint::winit_030::{EventResult, winit};
-use slint::{Model, ModelRc, VecModel};
+use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
+use slint::{ComponentHandle, Image, Model, ModelRc, SharedPixelBuffer, VecModel};
 use winit::event::{ElementState, WindowEvent};
 use winit::keyboard::{KeyCode, ModifiersState, PhysicalKey};
 
-use super::App;
+use super::preview::{Frame, Preview, Request};
+use super::{App, with_app};
 use crate::Choice;
 
 /// Longest wait for the engine to confirm a change.
@@ -24,7 +25,8 @@ pub enum Editor {
     Profile {
         original: Option<String>,
         displays: Rc<VecModel<Choice>>,
-        previewing: bool,
+        /// The unsaved settings are applied to the real displays.
+        live: bool,
     },
     Hotkey {
         original: Option<Hotkey>,
@@ -52,8 +54,11 @@ impl App {
 
     pub(super) fn close_editor(&mut self) {
         match std::mem::replace(&mut self.editor, Editor::None) {
-            Editor::Profile { previewing, .. } if previewing => {
-                self.service.send(Command::EndPreview);
+            Editor::Profile { live, .. } => {
+                if live {
+                    self.service.send(Command::EndPreview);
+                }
+                self.stop_simulation();
             }
             Editor::Hotkey { .. } => self.service.send(Command::SuspendHotkeys(false)),
             _ => {}
@@ -106,13 +111,13 @@ impl App {
         w.set_pe_gamma(color.gamma);
         w.set_pe_all_displays(matches!(targets, Displays::All));
         w.set_pe_displays(ModelRc::from(displays.clone()));
-        w.set_pe_preview(true);
+        w.set_pe_live(false);
         w.set_pe_error("".into());
         w.set_page(PAGE_PROFILE);
         self.editor = Editor::Profile {
             original: profile.map(|p| p.id.clone()),
             displays,
-            previewing: false,
+            live: false,
         };
         self.on_profile_changed();
     }
@@ -147,16 +152,94 @@ impl App {
             return;
         };
         self.window.set_pe_curve(curve_path(&color).into());
-        let want_preview = self.window.get_pe_preview();
-        if let Editor::Profile { previewing, .. } = &mut self.editor {
-            if want_preview {
-                *previewing = true;
-                self.service.send(Command::Preview {
-                    color,
-                    displays: targets,
-                });
-            } else if std::mem::take(previewing) {
+        let want_live = self.window.get_pe_live();
+        let Editor::Profile { live, .. } = &mut self.editor else {
+            return;
+        };
+        let was_live = std::mem::replace(live, want_live);
+        if want_live {
+            self.stop_simulation();
+            self.service.send(Command::Preview {
+                color,
+                displays: targets,
+            });
+        } else {
+            if was_live {
                 self.service.send(Command::EndPreview);
+            }
+            self.simulate(Request {
+                color,
+                targets,
+                window_display: self.window_display(),
+            });
+        }
+    }
+
+    /// GDI name of the display the window is on.
+    fn window_display(&self) -> Option<String> {
+        self.window
+            .window()
+            .with_winit_window(|w| w.current_monitor().and_then(|m| m.name()))
+            .flatten()
+    }
+
+    fn simulate(&mut self, request: Request) {
+        if self.preview.is_none() {
+            let deliver = |frame| {
+                let _ = slint::invoke_from_event_loop(move || {
+                    with_app(|app| app.on_preview_frame(frame));
+                });
+            };
+            match Preview::spawn(deliver) {
+                Ok(preview) => self.preview = Some(preview),
+                Err(e) => {
+                    tracing::warn!("cannot start the preview: {e}");
+                    self.window
+                        .set_pe_preview_note(format!("Preview not available: {e}").into());
+                }
+            }
+        }
+        if let Some(preview) = &self.preview {
+            preview.show(request);
+        }
+    }
+
+    fn stop_simulation(&mut self) {
+        if let Some(preview) = &self.preview {
+            preview.stop();
+        }
+        self.window.set_pe_preview_image(Image::default());
+        self.window.set_pe_preview_note("".into());
+    }
+
+    fn on_preview_frame(&mut self, frame: Result<Frame, String>) {
+        // Frames may still arrive after the preview was stopped.
+        if !matches!(self.editor, Editor::Profile { live: false, .. }) {
+            return;
+        }
+        let w = &self.window;
+        match frame {
+            Ok(frame) => {
+                w.set_pe_preview_image(Image::from_rgba8(SharedPixelBuffer::clone_from_slice(
+                    &frame.rgba,
+                    frame.width,
+                    frame.height,
+                )));
+                w.set_pe_preview_note(
+                    format!(
+                        "Approximate result on {}. Your screen is not changed.",
+                        frame.source
+                    )
+                    .into(),
+                );
+                // Moved to another display: its own colors must be compensated for instead.
+                if self.window_display() != frame.window_display {
+                    self.on_profile_changed();
+                }
+            }
+            Err(e) => {
+                w.set_pe_preview_image(Image::default());
+                w.set_pe_preview_note(format!("Preview not available: {e}").into());
             }
         }
     }

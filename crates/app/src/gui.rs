@@ -7,6 +7,7 @@
 //! - `system-events`: hidden window for hotkeys, display changes, resume, unlock, log-off.
 
 mod editors;
+mod preview;
 
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -43,6 +44,8 @@ struct App {
     /// Latest status from the service, for the editors.
     status: Status,
     editor: editors::Editor,
+    /// Simulated preview thread, started when first needed.
+    preview: Option<preview::Preview>,
 }
 
 thread_local! {
@@ -158,6 +161,7 @@ pub fn run(background: bool) -> Result<()> {
             first_status: true,
             status: Status::default(),
             editor: editors::Editor::None,
+            preview: None,
         });
     });
 

@@ -42,10 +42,10 @@ pub fn display_devices() -> HashMap<String, DisplayDevice> {
 }
 
 /// A device context for one display, deleted on drop.
-struct DisplayDc(HDC);
+pub(super) struct DisplayDc(pub(super) HDC);
 
 impl DisplayDc {
-    fn open(gdi_name: &str) -> Result<Self, String> {
+    pub(super) fn open(gdi_name: &str) -> Result<Self, String> {
         // SAFETY: the name is a valid null-terminated wide string for the call.
         let dc = unsafe {
             CreateDCW(
