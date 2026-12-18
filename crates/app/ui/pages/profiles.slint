@@ -1,0 +1,117 @@
+import { Theme } from "../theme.slint";
+import { TextButton, Compare, ProfileTile, Muted } from "../widgets.slint";
+import { AppData, Actions } from "../state.slint";
+
+export component ProfilesPage inherits VerticalLayout {
+    private property <bool> profile-on: AppData.active-id != "" && AppData.active-id != "default";
+
+    Compare {
+        vertical-stretch: 1;
+        min-height: 90px;
+        preferred-height: 360px;
+        before: AppData.active-picture;
+        after: AppData.default-picture;
+        before-name: AppData.active-name;
+        after-name: "Default";
+        split: root.profile-on;
+    }
+    HorizontalLayout {
+        vertical-stretch: 0;
+        padding: 14px;
+        padding-left: 20px;
+        padding-right: 20px;
+        spacing: 16px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Text {
+                text: AppData.active-name;
+                font-size: Theme.title;
+                font-weight: 600;
+                color: Theme.text;
+                overflow: elide;
+                accessible-role: text;
+            }
+            if AppData.active-facts.length == 0: Muted { text: AppData.active-note; }
+            if AppData.active-facts.length > 0: HorizontalLayout {
+                alignment: start;
+                spacing: 18px;
+                for fact in AppData.active-facts: HorizontalLayout {
+                    spacing: 5px;
+                    Muted { text: fact.label; wrap: no-wrap; }
+                    Text { text: fact.value; font-size: Theme.body; font-weight: 500; color: Theme.text; }
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            if root.profile-on: TextButton {
+                text: "Edit profile";
+                clicked => { Actions.edit-profile(AppData.active-id); }
+            }
+            if !root.profile-on: TextButton {
+                text: "Set up Default again";
+                clicked => { Actions.begin-setup(); }
+            }
+        }
+    }
+    strip := Flickable {
+        private property <length> gap: 14px;
+        private property <int> count: AppData.profiles.length;
+        /// Five fit. With more, the sixth shows halfway: the strip scrolls sideways.
+        private property <length> tile: count <= 5
+            ? max(150px, min(220px, (self.width - 40px - 4 * gap) / 5))
+            : max(140px, min(220px, (self.width - 20px - 5 * gap) / 5.5));
+        private property <int> active: AppData.active-index;
+        function reveal-active() {
+            if self.active < 0 { return; }
+            // Centered, as far as the ends allow.
+            self.viewport-x = min(0px, max(self.width - self.viewport-width,
+                self.width / 2 - 20px - self.active * (self.tile + self.gap) - self.tile / 2));
+        }
+        changed active => { self.reveal-active(); }
+        changed width => { self.reveal-active(); }
+        init => { self.reveal-active(); }
+        height: 156px;
+        vertical-stretch: 0;
+        viewport-height: self.height;
+        viewport-width: max(self.width, 40px + count * tile + (count - 1) * gap);
+        wheel := TouchArea {
+        // The wheel scrolls the strip sideways.
+        scroll-event(event) => {
+            if strip.viewport-width <= strip.width { return reject; }
+            strip.viewport-x = min(0px, max(strip.width - strip.viewport-width, strip.viewport-x + event.delta-y + event.delta-x));
+            return accept;
+        }
+        for p[i] in AppData.profiles: ProfileTile {
+            x: 20px + i * (strip.tile + strip.gap);
+            y: 6px;
+            width: strip.tile;
+            picture: p.picture;
+            name: p.name;
+            note: p.keys;
+            selected: p.active;
+            clicked => { Actions.apply(p.id); }
+        }
+        }
+        if strip.count == 1: Rectangle {
+            x: 20px + strip.tile + strip.gap + 10px;
+            y: 6px;
+            width: 320px;
+            height: 106px;
+            VerticalLayout {
+                alignment: center;
+                spacing: 10px;
+                Muted { text: "Add a profile to see this scene through your own colors, and switch to it with a hotkey."; }
+                HorizontalLayout {
+                    alignment: start;
+                    TextButton {
+                        text: "Create a profile";
+                        kind: primary;
+                        clicked => { Actions.new-profile(); }
+                    }
+                }
+            }
+        }
+    }
+}

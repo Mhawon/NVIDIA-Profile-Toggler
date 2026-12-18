@@ -1,0 +1,31 @@
+import "../../../assets/fonts/HankenGrotesk-Regular.ttf";
+import "../../../assets/fonts/HankenGrotesk-Medium.ttf";
+import "../../../assets/fonts/HankenGrotesk-SemiBold.ttf";
+
+/// The app is used to judge colors, so its own surfaces are strictly neutral grays.
+/// Only problems and destructive actions have a color.
+export global Theme {
+    out property <string> font: "Hanken Grotesk";
+
+    out property <color> chrome: #1b1b1b;
+    out property <color> window: #242424;
+    out property <color> panel: #303030;
+    out property <color> control: #3d3d3d;
+    out property <color> control-hover: #4a4a4a;
+    out property <color> well: #111111;
+    out property <color> line: #383838;
+    out property <color> outline: #7a7a7a;
+    out property <color> track: #5a5a5a;
+
+    out property <color> text: #ededed;
+    out property <color> muted: #b8b8b8;
+    out property <color> strong: #f2f2f2;
+    out property <color> on-strong: #171717;
+    out property <color> warning: #ffc46b;
+    out property <color> danger: #ff9c8f;
+
+    out property <length> body: 14px;
+    out property <length> small: 13px;
+    out property <length> heading: 18px;
+    out property <length> title: 26px;
+}

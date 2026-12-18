@@ -1,0 +1,212 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { TextButton, Compare, ValueSlider, Check, Field, Muted, Banner, Tab } from "../widgets.slint";
+import { ProfileForm } from "../state.slint";
+
+export component ProfileEditorPage inherits HorizontalLayout {
+    Rectangle {
+        horizontal-stretch: 1;
+        background: Theme.chrome;
+        VerticalLayout {
+            HorizontalLayout {
+                height: 52px;
+                padding-left: 10px;
+                padding-right: 14px;
+                spacing: 4px;
+                VerticalLayout {
+                    alignment: center;
+                    TextButton { text: "Back"; kind: quiet; clicked => { ProfileForm.cancel(); } }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                if !ProfileForm.live: VerticalLayout {
+                    alignment: center;
+                    Tab {
+                        text: "Your screen";
+                        selected: !ProfileForm.sample;
+                        clicked => { ProfileForm.sample = false; ProfileForm.changed(); }
+                    }
+                }
+                if !ProfileForm.live: VerticalLayout {
+                    alignment: center;
+                    Tab {
+                        text: "Sample scene";
+                        selected: ProfileForm.sample;
+                        clicked => { ProfileForm.sample = true; ProfileForm.changed(); }
+                    }
+                }
+            }
+            if !ProfileForm.live: Compare {
+                vertical-stretch: 1;
+                min-height: 160px;
+                whole: !ProfileForm.sample;
+                before: ProfileForm.picture;
+                after: ProfileForm.default-picture;
+                before-name: ProfileForm.name == "" ? "New profile" : ProfileForm.name;
+                after-name: "Default";
+                split: ProfileForm.picture.width > 0;
+            }
+            if ProfileForm.live: Rectangle {
+                vertical-stretch: 1;
+                min-height: 160px;
+                background: Theme.well;
+                VerticalLayout {
+                    alignment: center;
+                    padding: 40px;
+                    spacing: 8px;
+                    Text {
+                        text: "Your real screen shows this profile";
+                        font-size: Theme.heading;
+                        font-weight: 600;
+                        color: Theme.text;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+                    Muted {
+                        text: "It goes back to how it was when you save or cancel.";
+                        horizontal-alignment: center;
+                    }
+                }
+            }
+            HorizontalLayout {
+                vertical-stretch: 0;
+                padding: 20px;
+                spacing: 24px;
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 136px;
+                        height: 136px;
+                        border-radius: 4px;
+                        background: Theme.well;
+                        accessible-role: image;
+                        accessible-label: "Color curve";
+                        for i in 3: Rectangle { x: parent.width * (i + 1) / 4; width: 1px; background: #2e2e2e; }
+                        for i in 3: Rectangle { y: parent.height * (i + 1) / 4; height: 1px; background: #2e2e2e; }
+                        Path {
+                            viewbox-width: 100;
+                            viewbox-height: 100;
+                            commands: "M 0 100 L 100 0";
+                            stroke: #6a6a6a;
+                            stroke-width: 1px;
+                        }
+                        Path {
+                            viewbox-width: 100;
+                            viewbox-height: 100;
+                            commands: ProfileForm.curve;
+                            stroke: #ffffff;
+                            stroke-width: 2px;
+                        }
+                    }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 8px;
+                    Text {
+                        text: ProfileForm.effect;
+                        font-size: Theme.heading;
+                        font-weight: 600;
+                        color: Theme.text;
+                        wrap: word-wrap;
+                    }
+                    if !ProfileForm.live: Muted { text: ProfileForm.note; }
+                    Check {
+                        text: "Try on the real screen while editing";
+                        checked <=> ProfileForm.live;
+                        toggled => { ProfileForm.changed(); }
+                    }
+                }
+            }
+        }
+    }
+    VerticalLayout {
+        width: 340px;
+        ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                padding: 20px;
+                padding-left: 24px;
+                padding-right: 24px;
+                spacing: 14px;
+                alignment: start;
+                VerticalLayout {
+                    spacing: 6px;
+                    Text { text: "Name"; font-size: Theme.body; font-weight: 500; color: Theme.text; }
+                    Field { label: "Name"; placeholder: "Tarkov, Movies…"; text <=> ProfileForm.name; }
+                }
+                ValueSlider {
+                    label: "Vibrance";
+                    shown: round(ProfileForm.vibrance);
+                    minimum: 0;
+                    maximum: 100;
+                    neutral: 50;
+                    value <=> ProfileForm.vibrance;
+                    moved => { ProfileForm.changed(); }
+                }
+                ValueSlider {
+                    label: "Brightness";
+                    shown: round(ProfileForm.brightness) + "%";
+                    minimum: 0;
+                    maximum: 100;
+                    neutral: 50;
+                    value <=> ProfileForm.brightness;
+                    moved => { ProfileForm.changed(); }
+                }
+                ValueSlider {
+                    label: "Contrast";
+                    shown: round(ProfileForm.contrast) + "%";
+                    minimum: 0;
+                    maximum: 100;
+                    neutral: 50;
+                    value <=> ProfileForm.contrast;
+                    moved => { ProfileForm.changed(); }
+                }
+                ValueSlider {
+                    label: "Gamma";
+                    shown: (round(ProfileForm.gamma * 100) / 100).to-fixed(2);
+                    minimum: 0.4;
+                    maximum: 2.8;
+                    step: 0.05;
+                    neutral: 1;
+                    value <=> ProfileForm.gamma;
+                    moved => { ProfileForm.changed(); }
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    TextButton { text: "Reset to neutral"; clicked => { ProfileForm.neutral(); } }
+                }
+                VerticalLayout {
+                    padding-top: 4px;
+                    Text { text: "Displays"; font-size: Theme.body; font-weight: 500; color: Theme.text; }
+                    Rectangle { height: 4px; }
+                    Check {
+                        text: "All displays";
+                        checked <=> ProfileForm.all-displays;
+                        toggled => { ProfileForm.changed(); }
+                    }
+                    if !ProfileForm.all-displays: VerticalLayout {
+                        for d[i] in ProfileForm.displays: Check {
+                            text: d.name;
+                            checked: d.checked;
+                            toggled(on) => { ProfileForm.display-toggled(i, on); }
+                        }
+                    }
+                }
+            }
+        }
+        VerticalLayout {
+            padding: 16px;
+            padding-left: 24px;
+            padding-right: 24px;
+            spacing: 12px;
+            if ProfileForm.error != "": Banner { text: ProfileForm.error; error: true; closable: false; }
+            HorizontalLayout {
+                spacing: 8px;
+                if !ProfileForm.is-new: TextButton { text: "Delete"; kind: danger; clicked => { ProfileForm.delete(); } }
+                Rectangle { horizontal-stretch: 1; }
+                TextButton { text: "Cancel"; clicked => { ProfileForm.cancel(); } }
+                TextButton { text: "Save"; kind: primary; clicked => { ProfileForm.save(); } }
+            }
+        }
+    }
+}

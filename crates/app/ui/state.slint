@@ -1,0 +1,127 @@
+/// A profile, or Default.
+export struct ProfileCard {
+    id: string,
+    name: string,
+    /// Shortest way to get to it, e.g. "Ctrl+F3".
+    keys: string,
+    picture: image,
+    active: bool,
+}
+
+export struct Fact { label: string, value: string }
+
+/// A piece of the sentence that says what a hotkey does.
+export struct SentencePart { text: string, picture: image, is-profile: bool }
+
+export struct HotkeyRow {
+    keys: [string],
+    sentence: [SentencePart],
+    problem: string,
+    /// Plain text of the whole row, for screen readers.
+    spoken: string,
+}
+
+export struct DisplayCard { name: string, details: string, picture: image }
+
+export struct DisplayChoice { id: string, name: string, checked: bool }
+
+/// A profile in the hotkey editor. `rank` is its position in the action, 0 if not used.
+export struct ProfileChoice { name: string, picture: image, rank: int }
+
+export enum Page { profiles, profile-editor, hotkeys, settings }
+
+/// What the app knows, set from Rust.
+export global AppData {
+    in property <string> version;
+    in-out property <Page> page;
+    in property <string> message;
+    in property <string> fatal;
+    in property <string> problems;
+
+    in property <bool> setup-open;
+    in property <bool> has-default;
+    in property <image> setup-picture;
+    in property <[string]> setup-displays;
+
+    in property <[ProfileCard]> profiles;
+    in property <string> active-id;
+    /// Position in `profiles`, -1 for none.
+    in property <int> active-index: -1;
+    in property <string> active-name;
+    in property <string> active-note;
+    in property <[Fact]> active-facts;
+    in property <image> active-picture;
+    in property <image> default-picture;
+
+    in property <[HotkeyRow]> hotkeys;
+    in property <[DisplayCard]> displays;
+    in property <string> default-note;
+    in-out property <bool> start-with-windows;
+    in-out property <bool> start-hidden;
+    in-out property <bool> hide-on-close;
+    in-out property <bool> restore-on-exit;
+    in-out property <bool> guard-enabled;
+}
+
+export global Actions {
+    callback go(Page);
+    callback apply(string);
+    callback edit-profile(string);
+    callback new-profile();
+    callback edit-hotkey(int);
+    callback new-hotkey();
+    callback begin-setup();
+    callback use-current();
+    callback use-driver-defaults();
+    callback cancel-setup();
+    callback settings-changed();
+    callback edit-config();
+    callback open-data-folder();
+    callback show-report();
+    callback dismiss-message();
+    callback quit();
+}
+
+export global ProfileForm {
+    in property <bool> is-new;
+    in property <string> curve;
+    in property <string> effect;
+    in property <string> error;
+    in property <[DisplayChoice]> displays;
+    in-out property <string> name;
+    in-out property <float> vibrance;
+    in-out property <float> brightness;
+    in-out property <float> contrast;
+    in-out property <float> gamma;
+    in-out property <bool> all-displays;
+    in-out property <bool> live;
+    /// Preview the sample scene instead of the screen.
+    in-out property <bool> sample;
+    in property <image> picture;
+    in property <image> default-picture;
+    in property <string> note;
+    callback changed();
+    callback display-toggled(int, bool);
+    callback neutral();
+    callback save();
+    callback cancel();
+    callback delete();
+}
+
+export global HotkeyForm {
+    in property <bool> open;
+    /// Row being edited, -1 for a new hotkey.
+    in property <int> row: -1;
+    in property <[string]> keys;
+    in property <bool> capturing;
+    in property <string> error;
+    /// 0: switch, 1: toggle, 2: cycle, 3: reset.
+    in property <int> action;
+    in property <[ProfileChoice]> profiles;
+    callback start-capture();
+    callback action-picked(int);
+    callback profile-picked(int);
+    callback save();
+    callback cancel();
+    callback delete();
+}

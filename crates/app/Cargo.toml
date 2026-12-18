@@ -31,6 +31,12 @@ slint = { version = "1.19", default-features = false, features = [
     "unstable-winit-030",
 ] }
 tray-icon = "0.28"
+# Decodes the sample scene.
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
+
+[dev-dependencies]
+# The `screens` example writes PNG files.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 
 [build-dependencies]
 slint-build = "1.19"

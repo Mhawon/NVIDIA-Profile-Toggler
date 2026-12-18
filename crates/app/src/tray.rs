@@ -16,7 +16,7 @@ pub enum TrayAction {
     Quit,
 }
 
-/// What a menu is built from: active profile, (id, name) of each profile, default set.
+/// What a menu is built from: active profile, (id, label) of each profile, default set.
 type MenuKey = (Option<String>, Vec<(String, String)>, bool);
 
 /// The notification-area icon. Dropping it removes the icon.
@@ -32,7 +32,7 @@ impl Tray {
     pub fn new(on_action: impl Fn(TrayAction) + Send + Sync + 'static) -> Result<Self> {
         let icon = Icon::from_resource(1, None).context("loading tray icon from exe resources")?;
         let tray = TrayIconBuilder::new()
-            .with_tooltip("NVIDIA Profile Toggler")
+            .with_tooltip("Profile Toggler")
             .with_icon(icon)
             .build()
             .context("creating tray icon")?;
@@ -78,22 +78,14 @@ impl Tray {
 
     /// Rebuilds the menu when the profiles or the active one changed.
     pub fn update(&mut self, status: &Status) {
-        let key: MenuKey = (
-            status.active.clone(),
-            status
-                .profiles
-                .iter()
-                .map(|p| (p.id.clone(), p.name.clone()))
-                .collect::<Vec<_>>(),
-            status.has_default,
-        );
+        let key: MenuKey = (status.active.clone(), entries(status), status.has_default);
         if self.shown.as_ref() == Some(&key) {
             return;
         }
         let tooltip = if status.active_name.is_empty() {
-            "NVIDIA Profile Toggler".to_owned()
+            "Profile Toggler".to_owned()
         } else {
-            format!("NVIDIA Profile Toggler — {}", status.active_name)
+            format!("Profile Toggler: {}", status.active_name)
         };
         let _ = self.icon.set_tooltip(Some(tooltip));
         match self.build_menu(status) {
@@ -110,23 +102,16 @@ impl Tray {
         let mut actions = HashMap::new();
         let active = status.active.as_deref();
 
-        let mut entries = vec![(DEFAULT_PROFILE.to_owned(), "Default".to_owned())];
-        entries.extend(
-            status
-                .profiles
-                .iter()
-                .map(|p| (p.id.clone(), p.name.clone())),
-        );
-        for (id, name) in entries {
+        for (id, label) in entries(status) {
             let enabled = id != DEFAULT_PROFILE || status.has_default;
-            let item = CheckMenuItem::new(&name, enabled, active == Some(id.as_str()), None);
+            let item = CheckMenuItem::new(&label, enabled, active == Some(id.as_str()), None);
             actions.insert(item.id().clone(), TrayAction::Apply(id));
             menu.append(&item)?;
         }
         menu.append(&PredefinedMenuItem::separator())?;
         for (label, action) in [
-            ("Setup Default…", TrayAction::Setup),
-            ("Open", TrayAction::Show),
+            ("Open Profile Toggler", TrayAction::Show),
+            ("Set up Default again", TrayAction::Setup),
         ] {
             let item = MenuItem::new(label, true, None);
             actions.insert(item.id().clone(), action);
@@ -140,4 +125,27 @@ impl Tray {
         *self.actions.lock().unwrap_or_else(|e| e.into_inner()) = actions;
         Ok(menu)
     }
+}
+
+/// (id, menu label) of Default and every profile, with its hotkey on the right.
+fn entries(status: &Status) -> Vec<(String, String)> {
+    std::iter::once((DEFAULT_PROFILE, "Default"))
+        .chain(
+            status
+                .profiles
+                .iter()
+                .map(|p| (p.id.as_str(), p.name.as_str())),
+        )
+        .map(|(id, name)| {
+            // "&" marks an access key in menus.
+            let name = name.replace('&', "&&");
+            let keys = crate::view::keys_for(id, &status.hotkeys);
+            let label = if keys.is_empty() {
+                name
+            } else {
+                format!("{name}\t{keys}")
+            };
+            (id.to_owned(), label)
+        })
+        .collect()
 }

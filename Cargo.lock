@@ -3157,6 +3157,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "embed-resource",
+ "image",
  "npt-core",
  "npt-display",
  "npt-engine",

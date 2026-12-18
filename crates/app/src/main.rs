@@ -9,7 +9,11 @@ mod gui;
 #[cfg(windows)]
 mod logging;
 #[cfg(windows)]
+mod scene;
+#[cfg(windows)]
 mod tray;
+#[cfg(windows)]
+mod view;
 
 slint::include_modules!();
 

@@ -1,844 +1,105 @@
-import { Button, CheckBox, ComboBox, LineEdit, ScrollView, Slider, Palette } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Tab, TextButton, Banner } from "widgets.slint";
+import { AppData, Actions, ProfileForm, HotkeyForm, Page } from "state.slint";
+import { ProfilesPage } from "pages/profiles.slint";
+import { ProfileEditorPage } from "pages/profile-editor.slint";
+import { HotkeysPage } from "pages/hotkeys.slint";
+import { SettingsPage } from "pages/settings.slint";
+import { SetupPage } from "pages/setup.slint";
 
-export struct DisplayRow {
-    name: string,
-    details: string,
-    vibrance: string,
-    curve: string,
-    mode: string,
-    notes: string,
-}
-
-export struct ProfileRow {
-    id: string,
-    name: string,
-    summary: string,
-    active: bool,
-}
-
-export struct HotkeyRow {
-    keys: string,
-    action: string,
-    state: string,
-    ok: bool,
-}
-
-/// A checkable entry (display of a profile, profile of a cycle).
-export struct Choice {
-    id: string,
-    name: string,
-    checked: bool,
-}
-
-component Card inherits Rectangle {
-    background: Palette.alternate-background;
-    border-radius: 8px;
-    border-width: 1px;
-    border-color: Palette.border;
-}
-
-component SectionTitle inherits Text {
-    font-size: 15px;
-    font-weight: 600;
-}
-
-component Muted inherits Text {
-    opacity: 0.7;
-    wrap: word-wrap;
-}
-
-component Banner inherits Rectangle {
-    in property <string> text;
-    in property <bool> error;
-    callback dismissed();
-    background: error ? #c4314b30 : #0f6cbd26;
-    border-radius: 6px;
-    border-width: 1px;
-    border-color: error ? #c4314b : #0f6cbd;
-    HorizontalLayout {
-        padding: 10px;
-        spacing: 8px;
-        Text {
-            text: root.text;
-            wrap: word-wrap;
-            vertical-alignment: center;
-            horizontal-stretch: 1;
-        }
-        Button {
-            text: "×";
-            width: 32px;
-            clicked => { root.dismissed(); }
-        }
-    }
-}
-
-component DisplayCard inherits Card {
-    in property <DisplayRow> info;
-    VerticalLayout {
-        padding: 12px;
-        spacing: 4px;
-        Text {
-            text: info.name;
-            font-size: 14px;
-            font-weight: 600;
-        }
-        Muted { text: info.details; font-size: 11px; }
-        GridLayout {
-            spacing-horizontal: 12px;
-            spacing-vertical: 2px;
-            padding-top: 6px;
-            Row {
-                Muted { text: "Digital vibrance"; }
-                Text { text: info.vibrance; wrap: word-wrap; horizontal-stretch: 1; }
-            }
-            Row {
-                Muted { text: "Color curve"; }
-                Text { text: info.curve; wrap: word-wrap; horizontal-stretch: 1; }
-            }
-            Row {
-                Muted { text: "Color mode"; }
-                Text { text: info.mode; wrap: word-wrap; horizontal-stretch: 1; }
-            }
-        }
-        if info.notes != "": Muted {
-            text: info.notes;
-            font-size: 11px;
-        }
-    }
-}
-
-component SetupPage inherits VerticalLayout {
-    in property <[DisplayRow]> displays;
-    in property <bool> has-default;
-    callback use-current();
-    callback use-driver-defaults();
-    callback cancel();
-    callback refresh();
-
-    spacing: 12px;
-    Text {
-        text: "Set your Default";
-        font-size: 20px;
-        font-weight: 700;
-    }
-    Muted {
-        text: "This is what your displays show right now. Validate it as your Default: the app restores it when you quit, when you use Reset, and after a crash. Hotkeys can also switch back to it.";
-    }
-    for d in displays: DisplayCard { info: d; }
-    if displays.length == 0: Muted { text: "No active display was found."; }
-    Muted {
-        text: "If your colors currently look wrong (left over from another tool), use the driver defaults instead: vibrance at the driver's default and an unmodified color curve.";
-        font-size: 11px;
-    }
-    HorizontalLayout {
-        spacing: 8px;
-        alignment: end;
-        Button {
-            text: "Refresh";
-            clicked => { root.refresh(); }
-        }
-        if has-default: Button {
-            text: "Cancel";
-            clicked => { root.cancel(); }
-        }
-        Button {
-            text: "Use driver defaults";
-            clicked => { root.use-driver-defaults(); }
-        }
-        Button {
-            text: "Use current settings";
-            primary: true;
-            clicked => { root.use-current(); }
-        }
-    }
-}
-
-component ProfileCard inherits Card {
-    in property <ProfileRow> info;
-    callback apply(string);
-    callback edit(string);
-    border-color: info.active ? Palette.accent-background : Palette.border;
-    border-width: info.active ? 2px : 1px;
-    HorizontalLayout {
-        padding: 10px;
-        spacing: 10px;
-        VerticalLayout {
-            horizontal-stretch: 1;
-            alignment: center;
-            Text {
-                text: info.name + (info.active ? "  ·  active" : "");
-                font-weight: 600;
-            }
-            Muted { text: info.summary; font-size: 11px; }
-        }
-        if info.id != "default": Button {
-            text: "Edit";
-            clicked => { root.edit(info.id); }
-        }
-        Button {
-            text: "Apply";
-            enabled: !info.active;
-            clicked => { root.apply(info.id); }
-        }
-    }
-}
-
-component ValueSlider inherits HorizontalLayout {
-    in property <string> label;
-    in property <string> shown;
-    in property <float> minimum;
-    in property <float> maximum;
-    in property <float> step: 1;
-    in-out property <float> value;
-    callback changed();
-    spacing: 10px;
-    Text {
-        text: label;
-        min-width: 90px;
-        vertical-alignment: center;
-    }
-    Slider {
-        minimum: root.minimum;
-        maximum: root.maximum;
-        step: root.step;
-        value <=> root.value;
-        horizontal-stretch: 1;
-        changed => { root.changed(); }
-    }
-    Text {
-        text: shown;
-        min-width: 44px;
-        horizontal-alignment: right;
-        vertical-alignment: center;
-    }
-}
-
-component ProfileEditor inherits VerticalLayout {
-    in property <bool> is-new;
-    in property <string> curve;
-    in property <string> error;
-    in property <[Choice]> displays;
-    in-out property <string> name;
-    in-out property <float> vibrance;
-    in-out property <float> brightness;
-    in-out property <float> contrast;
-    in-out property <float> gamma;
-    in-out property <bool> all-displays;
-    in-out property <bool> live;
-    in property <image> preview-image;
-    in property <string> preview-note;
-    callback changed();
-    callback display-toggled(int, bool);
-    callback neutral();
-    callback save();
-    callback cancel();
-    callback delete();
-
-    spacing: 12px;
-    Text {
-        text: is-new ? "New profile" : "Edit profile";
-        font-size: 20px;
-        font-weight: 700;
-    }
-    HorizontalLayout {
-        spacing: 10px;
-        Text { text: "Name"; min-width: 90px; vertical-alignment: center; }
-        LineEdit {
-            text <=> root.name;
-            placeholder-text: "e.g. Tarkov";
-            horizontal-stretch: 1;
-        }
-    }
-    Card {
-        HorizontalLayout {
-            padding: 12px;
-            spacing: 16px;
-            VerticalLayout {
-                horizontal-stretch: 1;
-                spacing: 4px;
-                ValueSlider {
-                    label: "Vibrance";
-                    shown: round(root.vibrance);
-                    minimum: 0;
-                    maximum: 100;
-                    value <=> root.vibrance;
-                    changed => { root.changed(); }
-                }
-                ValueSlider {
-                    label: "Brightness";
-                    shown: round(root.brightness) + "%";
-                    minimum: 0;
-                    maximum: 100;
-                    value <=> root.brightness;
-                    changed => { root.changed(); }
-                }
-                ValueSlider {
-                    label: "Contrast";
-                    shown: round(root.contrast) + "%";
-                    minimum: 0;
-                    maximum: 100;
-                    value <=> root.contrast;
-                    changed => { root.changed(); }
-                }
-                ValueSlider {
-                    label: "Gamma";
-                    shown: round(root.gamma * 100) / 100;
-                    minimum: 0.4;
-                    maximum: 2.8;
-                    step: 0.05;
-                    value <=> root.gamma;
-                    changed => { root.changed(); }
-                }
-                Muted {
-                    text: "Neutral: vibrance 50, brightness 50%, contrast 50%, gamma 1.";
-                    font-size: 11px;
-                }
-            }
-            Rectangle {
-                width: 150px;
-                height: 150px;
-                background: #00000010;
-                border-width: 1px;
-                border-color: Palette.border;
-                Path {
-                    width: 100%;
-                    height: 100%;
-                    viewbox-width: 100;
-                    viewbox-height: 100;
-                    commands: "M 0 100 L 100 0";
-                    stroke: Palette.border;
-                    stroke-width: 1px;
-                }
-                Path {
-                    width: 100%;
-                    height: 100%;
-                    viewbox-width: 100;
-                    viewbox-height: 100;
-                    commands: root.curve;
-                    stroke: Palette.accent-background;
-                    stroke-width: 2px;
-                }
-            }
-        }
-    }
-    Card {
-        VerticalLayout {
-            padding: 12px;
-            spacing: 8px;
-            if !root.live: Rectangle {
-                height: 220px;
-                background: #00000010;
-                Image {
-                    width: 100%;
-                    height: 100%;
-                    source: root.preview-image;
-                    image-fit: contain;
-                }
-            }
-            if !root.live: Muted {
-                text: root.preview-note == "" ? "Preparing the preview…" : root.preview-note;
-                font-size: 11px;
-            }
-            CheckBox {
-                text: "Live preview: apply to the screen while editing";
-                checked <=> root.live;
-                toggled => { root.changed(); }
-            }
-        }
-    }
-    SectionTitle { text: "Displays"; }
-    Card {
-        VerticalLayout {
-            padding: 10px;
-            spacing: 2px;
-            CheckBox {
-                text: "All displays";
-                checked <=> root.all-displays;
-                toggled => { root.changed(); }
-            }
-            if !root.all-displays: VerticalLayout {
-                padding-left: 24px;
-                for d[i] in root.displays: CheckBox {
-                    text: d.name;
-                    checked: d.checked;
-                    toggled => { root.display-toggled(i, self.checked); }
-                }
-            }
-        }
-    }
-    if root.error != "": Banner { text: root.error; error: true; dismissed => {} }
-    HorizontalLayout {
-        spacing: 8px;
-        if !root.is-new: Button {
-            text: "Delete";
-            clicked => { root.delete(); }
-        }
-        Rectangle { horizontal-stretch: 1; }
-        Button {
-            text: "Neutral values";
-            clicked => { root.neutral(); }
-        }
-        Button {
-            text: "Cancel";
-            clicked => { root.cancel(); }
-        }
-        Button {
-            text: "Save";
-            primary: true;
-            clicked => { root.save(); }
-        }
-    }
-}
-
-component HotkeyEditor inherits VerticalLayout {
-    in property <bool> is-new;
-    in property <string> keys;
-    in property <bool> capturing;
-    in property <string> error;
-    in property <[string]> profile-names;
-    in property <[Choice]> cycle;
-    in-out property <int> action;
-    in-out property <int> first;
-    in-out property <int> second;
-    callback start-capture();
-    callback cycle-toggled(int, bool);
-    callback save();
-    callback cancel();
-    callback delete();
-
-    spacing: 12px;
-    Text {
-        text: is-new ? "New hotkey" : "Edit hotkey";
-        font-size: 20px;
-        font-weight: 700;
-    }
-    HorizontalLayout {
-        spacing: 10px;
-        Text { text: "Keys"; min-width: 90px; vertical-alignment: center; }
-        Rectangle {
-            horizontal-stretch: 1;
-            height: 40px;
-            border-radius: 6px;
-            border-width: root.capturing ? 2px : 1px;
-            border-color: root.capturing ? Palette.accent-background : Palette.border;
-            background: Palette.alternate-background;
-            Text {
-                text: root.capturing ? "Press the key combination… (Esc to cancel)" : (root.keys == "" ? "Click here, then press the keys" : root.keys);
-                font-size: root.keys != "" && !root.capturing ? 16px : 12px;
-                font-weight: root.keys != "" && !root.capturing ? 600 : 400;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-            }
-            TouchArea {
-                clicked => { root.start-capture(); }
-            }
-        }
-    }
-    Muted {
-        text: "Use Ctrl, Alt, Shift or Win with a key; F-keys, numpad keys, Pause, Scroll Lock and Print Screen also work alone. Global hotkeys are paused while this page is open.";
-        font-size: 11px;
-    }
-    HorizontalLayout {
-        spacing: 10px;
-        Text { text: "Action"; min-width: 90px; vertical-alignment: center; }
-        ComboBox {
-            model: ["Switch to a profile", "Toggle between two profiles", "Cycle through profiles", "Reset to Default"];
-            current-index <=> root.action;
-            horizontal-stretch: 1;
-        }
-    }
-    if root.action == 0 || root.action == 1: HorizontalLayout {
-        spacing: 10px;
-        Text { text: root.action == 0 ? "Profile" : "Between"; min-width: 90px; vertical-alignment: center; }
-        ComboBox {
-            model: root.profile-names;
-            current-index <=> root.first;
-            horizontal-stretch: 1;
-        }
-    }
-    if root.action == 1: HorizontalLayout {
-        spacing: 10px;
-        Text { text: "and"; min-width: 90px; vertical-alignment: center; }
-        ComboBox {
-            model: root.profile-names;
-            current-index <=> root.second;
-            horizontal-stretch: 1;
-        }
-    }
-    if root.action == 2: Card {
-        VerticalLayout {
-            padding: 10px;
-            spacing: 2px;
-            Muted { text: "Profiles to go through, in this order:"; }
-            for c[i] in root.cycle: CheckBox {
-                text: c.name;
-                checked: c.checked;
-                toggled => { root.cycle-toggled(i, self.checked); }
-            }
-        }
-    }
-    if root.error != "": Banner { text: root.error; error: true; dismissed => {} }
-    HorizontalLayout {
-        spacing: 8px;
-        if !root.is-new: Button {
-            text: "Delete";
-            clicked => { root.delete(); }
-        }
-        Rectangle { horizontal-stretch: 1; }
-        Button {
-            text: "Cancel";
-            clicked => { root.cancel(); }
-        }
-        Button {
-            text: "Save";
-            primary: true;
-            clicked => { root.save(); }
-        }
-    }
-}
-
-component HomePage inherits VerticalLayout {
-    in property <[ProfileRow]> profiles;
-    in property <[HotkeyRow]> hotkeys;
-    in property <[DisplayRow]> displays;
-    in property <string> problems;
-    in-out property <bool> start-with-windows;
-    in-out property <bool> start-hidden;
-    in-out property <bool> hide-on-close;
-    in-out property <bool> restore-on-exit;
-    in-out property <bool> guard-enabled;
-    callback apply(string);
-    callback edit-profile(string);
-    callback new-profile();
-    callback edit-hotkey(int);
-    callback new-hotkey();
-    callback settings-changed();
-    callback begin-setup();
-    callback edit-config();
-    callback open-data-folder();
-
-    spacing: 10px;
-
-    if problems != "": Banner {
-        text: "Problems in config.toml:\n" + problems;
-        error: true;
-    }
-
-    SectionTitle { text: "Profiles"; }
-    for p in profiles: ProfileCard {
-        info: p;
-        apply(id) => { root.apply(id); }
-        edit(id) => { root.edit-profile(id); }
-    }
-    HorizontalLayout {
-        alignment: start;
-        Button {
-            text: "New profile";
-            clicked => { root.new-profile(); }
-        }
-    }
-
-    SectionTitle { text: "Hotkeys"; }
-    Card {
-        VerticalLayout {
-            padding: 10px;
-            spacing: 6px;
-            for h[i] in hotkeys: HorizontalLayout {
-                spacing: 10px;
-                Text {
-                    text: h.keys;
-                    font-weight: 600;
-                    min-width: 110px;
-                }
-                Text {
-                    text: h.action;
-                    wrap: word-wrap;
-                    horizontal-stretch: 1;
-                }
-                Text {
-                    text: h.state;
-                    color: h.ok ? Palette.foreground : #c4314b;
-                    opacity: h.ok ? 0.6 : 1;
-                    wrap: word-wrap;
-                    max-width: 220px;
-                    vertical-alignment: center;
-                }
-                Button {
-                    text: "Edit";
-                    clicked => { root.edit-hotkey(i); }
-                }
-            }
-            if hotkeys.length == 0: Muted { text: "No hotkey yet."; }
-        }
-    }
-    HorizontalLayout {
-        alignment: start;
-        Button {
-            text: "New hotkey";
-            clicked => { root.new-hotkey(); }
-        }
-    }
-
-    SectionTitle { text: "Displays"; }
-    for d in displays: DisplayCard { info: d; }
-
-    SectionTitle { text: "Settings"; }
-    Card {
-        VerticalLayout {
-            padding: 10px;
-            spacing: 2px;
-            CheckBox {
-                text: "Start with Windows";
-                checked <=> root.start-with-windows;
-                toggled => { root.settings-changed(); }
-            }
-            CheckBox {
-                text: "Start hidden in the system tray";
-                checked <=> root.start-hidden;
-                toggled => { root.settings-changed(); }
-            }
-            CheckBox {
-                text: "Closing the window keeps the app running in the tray";
-                checked <=> root.hide-on-close;
-                toggled => { root.settings-changed(); }
-            }
-            CheckBox {
-                text: "Restore Default when the app quits";
-                checked <=> root.restore-on-exit;
-                toggled => { root.settings-changed(); }
-            }
-            CheckBox {
-                text: "Re-apply the active profile after display changes, sleep and unlock";
-                checked <=> root.guard-enabled;
-                toggled => { root.settings-changed(); }
-            }
-        }
-    }
-    HorizontalLayout {
-        spacing: 8px;
-        alignment: start;
-        Button {
-            text: "Setup Default…";
-            clicked => { root.begin-setup(); }
-        }
-        Button {
-            text: "Edit config file";
-            clicked => { root.edit-config(); }
-        }
-        Button {
-            text: "Open data folder";
-            clicked => { root.open-data-folder(); }
-        }
-    }
-}
+export { AppData, Actions, ProfileForm, HotkeyForm }
 
 export component MainWindow inherits Window {
-    title: "NVIDIA Profile Toggler";
+    title: "Profile Toggler";
     icon: @image-url("../../../assets/icon.png");
-    preferred-width: 640px;
-    preferred-height: 720px;
-    min-width: 480px;
-    min-height: 400px;
+    preferred-width: 1040px;
+    preferred-height: 668px;
+    min-width: 800px;
+    min-height: 540px;
+    background: Theme.window;
+    default-font-family: Theme.font;
+    default-font-size: Theme.body;
 
-    in property <string> version;
-    in property <string> active-name;
-    in property <string> message;
-    in property <string> fatal;
-    in property <bool> setup-open;
-    in property <bool> has-default;
-    in property <[DisplayRow]> setup-displays;
-    in property <[DisplayRow]> displays;
-    in property <[ProfileRow]> profiles;
-    in property <[HotkeyRow]> hotkeys;
-    in property <string> problems;
-    in-out property <bool> start-with-windows;
-    in-out property <bool> start-hidden;
-    in-out property <bool> hide-on-close;
-    in-out property <bool> restore-on-exit;
-    in-out property <bool> guard-enabled;
-
-    // 0: home, 1: profile editor, 2: hotkey editor.
-    in property <int> page;
-    in property <bool> pe-is-new;
-    in property <string> pe-curve;
-    in property <string> pe-error;
-    in property <[Choice]> pe-displays;
-    in-out property <string> pe-name;
-    in-out property <float> pe-vibrance;
-    in-out property <float> pe-brightness;
-    in-out property <float> pe-contrast;
-    in-out property <float> pe-gamma;
-    in-out property <bool> pe-all-displays;
-    in-out property <bool> pe-live;
-    in property <image> pe-preview-image;
-    in property <string> pe-preview-note;
-    callback pe-changed();
-    callback pe-display-toggled(int, bool);
-    callback pe-neutral();
-    callback pe-save();
-    callback pe-cancel();
-    callback pe-delete();
-
-    in property <bool> he-is-new;
-    in property <string> he-keys;
-    in property <bool> he-capturing;
-    in property <string> he-error;
-    in property <[string]> he-profile-names;
-    in property <[Choice]> he-cycle;
-    in-out property <int> he-action;
-    in-out property <int> he-first;
-    in-out property <int> he-second;
-    callback he-start-capture();
-    callback he-cycle-toggled(int, bool);
-    callback he-save();
-    callback he-cancel();
-    callback he-delete();
-
-    callback apply(string);
-    callback edit-profile(string);
-    callback new-profile();
-    callback edit-hotkey(int);
-    callback new-hotkey();
-    callback begin-setup();
-    callback use-current();
-    callback use-driver-defaults();
-    callback cancel-setup();
-    callback settings-changed();
-    callback edit-config();
-    callback open-data-folder();
-    callback dismiss-message();
-    callback quit-requested();
-
-    // Each page starts at the top.
-    changed page => { scroll.content-y = 0; }
-    changed setup-open => { scroll.content-y = 0; }
+    private property <bool> usable: AppData.fatal == "";
+    private property <bool> editing: AppData.page == Page.profile-editor;
 
     VerticalLayout {
-        Rectangle {
-            background: Palette.alternate-background;
+        if root.usable && !AppData.setup-open && !root.editing: Rectangle {
+            height: 52px;
+            background: Theme.chrome;
             HorizontalLayout {
-                padding: 12px;
-                padding-left: 16px;
-                spacing: 10px;
-                Image {
-                    source: @image-url("../../../assets/icon.png");
-                    width: 28px;
-                    height: 28px;
+                padding-left: 12px;
+                padding-right: 20px;
+                spacing: 4px;
+                VerticalLayout {
+                    alignment: center;
+                    Tab { text: "Profiles"; selected: AppData.page == Page.profiles; clicked => { Actions.go(Page.profiles); } }
                 }
                 VerticalLayout {
                     alignment: center;
-                    horizontal-stretch: 1;
-                    Text {
-                        text: "NVIDIA Profile Toggler";
-                        font-size: 16px;
-                        font-weight: 700;
-                    }
-                    Muted {
-                        text: root.active-name == "" ? "No profile applied yet" : "Active: " + root.active-name;
-                        font-size: 12px;
-                    }
+                    Tab { text: "Hotkeys"; selected: AppData.page == Page.hotkeys; clicked => { Actions.go(Page.hotkeys); } }
                 }
-                Button {
-                    text: "Quit";
-                    clicked => { root.quit-requested(); }
+                VerticalLayout {
+                    alignment: center;
+                    Tab { text: "Settings"; selected: AppData.page == Page.settings; clicked => { Actions.go(Page.settings); } }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                VerticalLayout {
+                    alignment: center;
+                    if AppData.page == Page.profiles: TextButton { text: "New profile"; clicked => { Actions.new-profile(); } }
+                    if AppData.page == Page.hotkeys: TextButton { text: "New hotkey"; clicked => { Actions.new-hotkey(); } }
                 }
             }
         }
-        Rectangle { height: 1px; background: Palette.border; }
-
-        scroll := ScrollView {
-            vertical-stretch: 1;
+        if AppData.message != "" || (AppData.problems != "" && !AppData.setup-open): Rectangle {
+            background: Theme.chrome;
+            vertical-stretch: 0;
             VerticalLayout {
-                padding: 16px;
-                spacing: 12px;
-                alignment: start;
-
-                if root.fatal != "": Banner {
-                    text: "The app cannot work on this PC:\n" + root.fatal;
+                padding: 12px;
+                spacing: 8px;
+                if AppData.message != "": Banner {
+                    text: AppData.message;
+                    dismissed => { Actions.dismiss-message(); }
+                }
+                if AppData.problems != "": Banner {
+                    text: "The config file has problems:\n" + AppData.problems;
                     error: true;
-                }
-                if root.message != "": Banner {
-                    text: root.message;
-                    dismissed => { root.dismiss-message(); }
-                }
-
-                if root.setup-open: SetupPage {
-                    displays: root.setup-displays;
-                    has-default: root.has-default;
-                    use-current => { root.use-current(); }
-                    use-driver-defaults => { root.use-driver-defaults(); }
-                    cancel => { root.cancel-setup(); }
-                    refresh => { root.begin-setup(); }
-                }
-                if !root.setup-open && root.fatal == "" && root.page == 1: ProfileEditor {
-                    is-new: root.pe-is-new;
-                    curve: root.pe-curve;
-                    error: root.pe-error;
-                    displays: root.pe-displays;
-                    name <=> root.pe-name;
-                    vibrance <=> root.pe-vibrance;
-                    brightness <=> root.pe-brightness;
-                    contrast <=> root.pe-contrast;
-                    gamma <=> root.pe-gamma;
-                    all-displays <=> root.pe-all-displays;
-                    live <=> root.pe-live;
-                    preview-image: root.pe-preview-image;
-                    preview-note: root.pe-preview-note;
-                    changed => { root.pe-changed(); }
-                    display-toggled(i, on) => { root.pe-display-toggled(i, on); }
-                    neutral => { root.pe-neutral(); }
-                    save => { root.pe-save(); }
-                    cancel => { root.pe-cancel(); }
-                    delete => { root.pe-delete(); }
-                }
-                if !root.setup-open && root.fatal == "" && root.page == 2: HotkeyEditor {
-                    is-new: root.he-is-new;
-                    keys: root.he-keys;
-                    capturing: root.he-capturing;
-                    error: root.he-error;
-                    profile-names: root.he-profile-names;
-                    cycle: root.he-cycle;
-                    action <=> root.he-action;
-                    first <=> root.he-first;
-                    second <=> root.he-second;
-                    start-capture => { root.he-start-capture(); }
-                    cycle-toggled(i, on) => { root.he-cycle-toggled(i, on); }
-                    save => { root.he-save(); }
-                    cancel => { root.he-cancel(); }
-                    delete => { root.he-delete(); }
-                }
-                if !root.setup-open && root.fatal == "" && root.page == 0: HomePage {
-                    profiles: root.profiles;
-                    hotkeys: root.hotkeys;
-                    displays: root.displays;
-                    problems: root.problems;
-                    start-with-windows <=> root.start-with-windows;
-                    start-hidden <=> root.start-hidden;
-                    hide-on-close <=> root.hide-on-close;
-                    restore-on-exit <=> root.restore-on-exit;
-                    guard-enabled <=> root.guard-enabled;
-                    apply(id) => { root.apply(id); }
-                    edit-profile(id) => { root.edit-profile(id); }
-                    new-profile => { root.new-profile(); }
-                    edit-hotkey(i) => { root.edit-hotkey(i); }
-                    new-hotkey => { root.new-hotkey(); }
-                    settings-changed => { root.settings-changed(); }
-                    begin-setup => { root.begin-setup(); }
-                    edit-config => { root.edit-config(); }
-                    open-data-folder => { root.open-data-folder(); }
+                    closable: false;
                 }
             }
         }
-
-        HorizontalLayout {
-            padding-right: 10px;
-            height: 18px;
-            Muted {
-                text: "v" + root.version;
-                font-size: 10px;
-                horizontal-alignment: right;
-                vertical-alignment: center;
+        if !root.usable: VerticalLayout {
+            vertical-stretch: 1;
+            alignment: center;
+            padding: 60px;
+            spacing: 12px;
+            Text {
+                text: "Profile Toggler cannot work on this PC";
+                font-size: Theme.title;
+                font-weight: 600;
+                color: Theme.text;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+            Text {
+                text: AppData.fatal;
+                font-size: 16px;
+                color: Theme.muted;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                alignment: center;
+                padding-top: 8px;
+                spacing: 8px;
+                TextButton { text: "Show report"; clicked => { Actions.show-report(); } }
+                TextButton { text: "Quit app"; clicked => { Actions.quit(); } }
             }
         }
+        if root.usable && AppData.setup-open: SetupPage { vertical-stretch: 1; }
+        if root.usable && !AppData.setup-open && AppData.page == Page.profiles: ProfilesPage { vertical-stretch: 1; }
+        if root.usable && !AppData.setup-open && root.editing: ProfileEditorPage { vertical-stretch: 1; }
+        if root.usable && !AppData.setup-open && AppData.page == Page.hotkeys: HotkeysPage { vertical-stretch: 1; }
+        if root.usable && !AppData.setup-open && AppData.page == Page.settings: SettingsPage { vertical-stretch: 1; }
     }
 }

@@ -1,0 +1,195 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { TextButton, Keycaps, Segmented, ProfileTile, Scene, Muted, Banner } from "../widgets.slint";
+import { AppData, Actions, HotkeyForm, HotkeyRow } from "../state.slint";
+
+component HotkeyLine inherits Rectangle {
+    in property <HotkeyRow> info;
+    in property <bool> divider;
+    callback edit();
+    min-height: 60px;
+    if root.divider: Rectangle { y: 0; height: 1px; background: Theme.line; }
+    HorizontalLayout {
+        spacing: 16px;
+        accessible-role: list-item;
+        accessible-label: info.spoken;
+        VerticalLayout {
+            alignment: center;
+            width: 190px;
+            Keycaps { keys: info.keys; }
+        }
+        HorizontalLayout {
+            horizontal-stretch: 1;
+            spacing: 10px;
+            alignment: start;
+            for part in info.sentence: HorizontalLayout {
+                spacing: 8px;
+                if part.is-profile: VerticalLayout {
+                    alignment: center;
+                    Scene { width: 48px; height: 28px; border-radius: 3px; source: part.picture; }
+                }
+                if part.text != "": Text {
+                    text: part.text;
+                    font-size: Theme.body;
+                    font-weight: part.is-profile ? 500 : 400;
+                    color: part.is-profile ? Theme.text : Theme.muted;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    max-width: 170px;
+                }
+            }
+        }
+        if info.problem != "": Text {
+            text: info.problem;
+            font-size: Theme.small;
+            color: Theme.warning;
+            wrap: word-wrap;
+            max-width: 240px;
+            vertical-alignment: center;
+            horizontal-alignment: right;
+        }
+        VerticalLayout {
+            alignment: center;
+            TextButton { text: "Edit"; kind: quiet; clicked => { root.edit(); } }
+        }
+    }
+}
+
+component HotkeyEditor inherits Rectangle {
+    private property <int> columns: max(3, min(5, floor((self.width - 306px + 14px) / 110px)));
+    private property <int> rows: ceil(HotkeyForm.profiles.length / columns);
+    border-radius: 10px;
+    background: Theme.panel;
+    HorizontalLayout {
+        padding: 24px;
+        spacing: 28px;
+        VerticalLayout {
+            width: 230px;
+            spacing: 12px;
+            alignment: start;
+            Rectangle {
+                height: 108px;
+                border-radius: 8px;
+                border-width: HotkeyForm.capturing ? 2px : 1px;
+                border-color: HotkeyForm.capturing ? Theme.strong : Theme.outline;
+                background: Theme.chrome;
+                accessible-role: button;
+                accessible-label: "Record keys";
+                accessible-action-default => { HotkeyForm.start-capture(); }
+                TouchArea { mouse-cursor: pointer; clicked => { HotkeyForm.start-capture(); } }
+                if !HotkeyForm.capturing && HotkeyForm.keys.length > 0: HorizontalLayout {
+                    alignment: center;
+                    Keycaps { keys: HotkeyForm.keys; large: true; }
+                }
+                if HotkeyForm.capturing || HotkeyForm.keys.length == 0: Text {
+                    text: HotkeyForm.capturing ? "Press the keys" : "Click to record keys";
+                    font-size: 16px;
+                    font-weight: 500;
+                    color: Theme.text;
+                }
+            }
+            Muted {
+                font-size: Theme.small;
+                text: HotkeyForm.capturing
+                    ? "Combine Ctrl, Alt, Shift or Win with a key. F keys also work alone. Esc cancels."
+                    : "Click, then press the new keys. Hotkeys are paused while you edit.";
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 14px;
+            alignment: start;
+            Segmented {
+                options: ["Switch", "Toggle", "Cycle", "Reset"];
+                current: HotkeyForm.action;
+                picked(i) => { HotkeyForm.action-picked(i); }
+            }
+            Text {
+                text: HotkeyForm.action == 0 ? "Goes to one profile"
+                    : HotkeyForm.action == 1 ? "Goes back and forth between two profiles"
+                    : HotkeyForm.action == 2 ? "Goes through these profiles, in the order you pick them"
+                    : "Puts every display back to Default";
+                font-size: Theme.body;
+                font-weight: 500;
+                color: Theme.text;
+                wrap: word-wrap;
+            }
+            if HotkeyForm.action != 3: Rectangle {
+                private property <length> gap: 14px;
+                private property <length> tile: (self.width - (root.columns - 1) * gap) / root.columns;
+                height: root.rows * 96px;
+                for p[i] in HotkeyForm.profiles: ProfileTile {
+                    x: mod(i, root.columns) * (parent.tile + parent.gap);
+                    y: 4px + floor(i / root.columns) * 96px;
+                    width: parent.tile;
+                    picture-height: 56px;
+                    picture: p.picture;
+                    name: p.name;
+                    selected: p.rank > 0;
+                    rank: HotkeyForm.action == 2 ? p.rank : 0;
+                    clicked => { HotkeyForm.profile-picked(i); }
+                }
+            }
+            if HotkeyForm.error != "": Text {
+                text: HotkeyForm.error;
+                font-size: Theme.body;
+                color: Theme.warning;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                if HotkeyForm.row >= 0: TextButton { text: "Delete"; kind: danger; clicked => { HotkeyForm.delete(); } }
+                Rectangle { horizontal-stretch: 1; }
+                TextButton { text: "Cancel"; clicked => { HotkeyForm.cancel(); } }
+                TextButton { text: "Save"; kind: primary; clicked => { HotkeyForm.save(); } }
+            }
+        }
+    }
+}
+
+export component HotkeysPage inherits ScrollView {
+    private property <length> side: max(24px, (self.width - 850px) / 2);
+    VerticalLayout {
+        padding-top: 20px;
+        padding-bottom: 24px;
+        padding-left: root.side;
+        padding-right: root.side;
+        alignment: start;
+        if HotkeyForm.open && HotkeyForm.row < 0: VerticalLayout {
+            padding-bottom: 12px;
+            HotkeyEditor { }
+        }
+        for h[i] in AppData.hotkeys: VerticalLayout {
+            if HotkeyForm.open && HotkeyForm.row == i: VerticalLayout {
+                padding-top: 6px;
+                padding-bottom: 6px;
+                HotkeyEditor { }
+            }
+            if !(HotkeyForm.open && HotkeyForm.row == i): HorizontalLayout {
+                padding-left: 24px;
+                padding-right: 14px;
+                HotkeyLine {
+                    info: h;
+                    divider: i > 0 && !(HotkeyForm.open && HotkeyForm.row == i - 1);
+                    edit => { Actions.edit-hotkey(i); }
+                }
+            }
+        }
+        if AppData.hotkeys.length == 0 && !HotkeyForm.open: VerticalLayout {
+            padding-top: 90px;
+            spacing: 14px;
+            Text {
+                text: "Change profile without leaving your game";
+                font-size: Theme.heading;
+                font-weight: 600;
+                color: Theme.text;
+                horizontal-alignment: center;
+            }
+            Muted { text: "A hotkey works in any app, even when this window is closed."; horizontal-alignment: center; }
+            HorizontalLayout {
+                alignment: center;
+                TextButton { text: "Create a hotkey"; kind: primary; clicked => { Actions.new-hotkey(); } }
+            }
+        }
+    }
+}

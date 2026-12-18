@@ -11,20 +11,26 @@
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
-use npt_core::simulate::{self, Look, vibrance_saturation};
-use npt_core::{ColorSettings, Displays, GammaRamp};
+use npt_core::simulate::{self, Look};
+use npt_core::{Baseline, ColorSettings, Displays};
 use npt_display::windows::WindowsBackend;
-use npt_display::windows::capture::{Capture, capture_display};
-use npt_display::{ColorBackend, ColorMode, DisplayInfo};
+use npt_display::windows::capture::capture_display;
+use npt_display::{ColorBackend, DisplayInfo};
+
+use crate::scene::{self, Picture};
 
 const REFRESH: Duration = Duration::from_secs(1);
 /// Large enough to stay sharp on high-DPI screens, small enough to render instantly.
-const MAX_WIDTH: u32 = 640;
+const MAX_WIDTH: u32 = 1024;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Request {
     pub color: ColorSettings,
     pub targets: Displays,
+    /// Show the sample scene instead of the screen.
+    pub sample: bool,
+    /// The validated Default, to compare with.
+    pub baseline: Option<Baseline>,
     /// GDI name of the display our window is on.
     pub window_display: Option<String>,
 }
@@ -33,6 +39,8 @@ pub struct Frame {
     pub width: u32,
     pub height: u32,
     pub rgba: Vec<u8>,
+    /// The same picture with Default.
+    pub default_rgba: Vec<u8>,
     /// Name of the captured display.
     pub source: String,
     /// [`Request::window_display`] this was rendered for.
@@ -68,7 +76,7 @@ impl Preview {
 
 /// A capture with what is needed to render it for any settings.
 struct Shot {
-    capture: Capture,
+    picture: Picture,
     source: DisplayInfo,
     /// What the display showing our window does to the picture.
     screen: Look,
@@ -100,7 +108,9 @@ fn run(rx: &Receiver<Option<Request>>, deliver: &dyn Fn(Result<Frame, String>)) 
             }
             let same_screens = match (&current, &latest) {
                 (Some(a), Some(b)) => {
-                    a.targets == b.targets && a.window_display == b.window_display
+                    a.targets == b.targets
+                        && a.sample == b.sample
+                        && a.window_display == b.window_display
                 }
                 _ => false,
             };
@@ -138,9 +148,18 @@ fn take_shot(backend: &mut WindowsBackend, request: &Request) -> Result<Shot, St
         .find(|d| Some(&d.gdi_name) == request.window_display.as_ref())
         .or_else(|| displays.iter().find(|d| d.primary));
     let screen = window_display.map_or_else(Look::neutral, |d| current_look(backend, d));
-    let capture = capture_display(&source.gdi_name, MAX_WIDTH)?;
+    let picture = if request.sample {
+        Picture::scene(MAX_WIDTH)
+    } else {
+        let capture = capture_display(&source.gdi_name, MAX_WIDTH)?;
+        Picture {
+            width: capture.width,
+            height: capture.height,
+            bgra: capture.bgra,
+        }
+    };
     Ok(Shot {
-        capture,
+        picture,
         source,
         screen,
     })
@@ -150,32 +169,17 @@ fn take_shot(backend: &mut WindowsBackend, request: &Request) -> Result<Shot, St
 fn current_look(backend: &mut WindowsBackend, display: &DisplayInfo) -> Look {
     let level = backend.read_vibrance(&display.id).ok();
     let ramp = backend.read_ramp(&display.id).ok();
-    look(display, level, ramp)
-}
-
-fn look(display: &DisplayInfo, vibrance: Option<i32>, ramp: Option<GammaRamp>) -> Look {
-    Look {
-        saturation: match (vibrance, display.vibrance) {
-            (Some(level), Some(r)) => vibrance_saturation(r.clamp(level), r.min, r.default),
-            _ => 1.0,
-        },
-        ramp: ramp
-            // Curves have no effect in HDR.
-            .filter(|_| display.gamma_ramp && display.color_mode != ColorMode::Hdr)
-            .unwrap_or_else(GammaRamp::identity),
-    }
+    scene::look(display, level, ramp)
 }
 
 fn render(shot: &Shot, request: &Request) -> Frame {
-    let target = look(
-        &shot.source,
-        Some(request.color.vibrance.into()),
-        Some(GammaRamp::from_settings(&request.color)),
-    );
+    let target = scene::profile_look(Some(&shot.source), &request.color);
+    let default = scene::default_look(Some(&shot.source), request.baseline.as_ref());
     Frame {
-        width: shot.capture.width,
-        height: shot.capture.height,
-        rgba: simulate::render(&shot.capture.bgra, &target, &shot.screen),
+        width: shot.picture.width,
+        height: shot.picture.height,
+        rgba: simulate::render(&shot.picture.bgra, &target, &shot.screen),
+        default_rgba: simulate::render(&shot.picture.bgra, &default, &shot.screen),
         source: shot.source.name.clone(),
         window_display: request.window_display.clone(),
     }

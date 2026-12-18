@@ -1,0 +1,147 @@
+import { ScrollView, AboutSlint } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { TextButton, SwitchRow, Scene, Heading, Muted } from "../widgets.slint";
+import { AppData, Actions } from "../state.slint";
+
+component DisplaysSection inherits VerticalLayout {
+    private property <int> columns: 2;
+    spacing: 10px;
+    alignment: start;
+    Heading { text: "Displays"; }
+    if AppData.displays.length == 0: Muted { text: "No active display was found."; }
+    for row in ceil(AppData.displays.length / root.columns): HorizontalLayout {
+        spacing: 16px;
+        for column in root.columns: VerticalLayout {
+            private property <int> index: row * root.columns + column;
+            horizontal-stretch: 1;
+            preferred-width: 0px;
+            alignment: start;
+            if index < AppData.displays.length: Rectangle {
+                height: self.width * 9 / 16;
+                border-radius: 5px;
+                background: #101010;
+                Scene {
+                    width: parent.width - 6px;
+                    height: parent.height - 6px;
+                    border-radius: 2px;
+                    source: AppData.displays[index].picture;
+                }
+            }
+            if index < AppData.displays.length: VerticalLayout {
+                padding-top: 8px;
+                Text {
+                    text: AppData.displays[index].name;
+                    font-size: Theme.body;
+                    font-weight: 500;
+                    color: Theme.text;
+                    overflow: elide;
+                }
+                Muted { text: AppData.displays[index].details; font-size: Theme.small; }
+            }
+        }
+    }
+}
+
+component DefaultSection inherits VerticalLayout {
+    spacing: 10px;
+    alignment: start;
+    Heading { text: "Default"; }
+    Muted { text: AppData.default-note; }
+    HorizontalLayout {
+        alignment: start;
+        TextButton { text: "Set up again"; clicked => { Actions.begin-setup(); } }
+    }
+}
+
+component FilesSection inherits VerticalLayout {
+    spacing: 10px;
+    alignment: start;
+    Heading { text: "Files and help"; }
+    HorizontalLayout {
+        alignment: start;
+        spacing: 8px;
+        TextButton { text: "Edit config file"; side: 12px; clicked => { Actions.edit-config(); } }
+        TextButton { text: "Open data folder"; side: 12px; clicked => { Actions.open-data-folder(); } }
+        TextButton { text: "Show report"; side: 12px; clicked => { Actions.show-report(); } }
+    }
+}
+
+component SwitchesSection inherits VerticalLayout {
+    alignment: start;
+    Heading { text: "Startup"; }
+    SwitchRow {
+        text: "Start with Windows";
+        details: "Your hotkeys work as soon as you sign in";
+        checked <=> AppData.start-with-windows;
+        toggled => { Actions.settings-changed(); }
+    }
+    SwitchRow {
+        text: "Start hidden";
+        details: "Opens in the system tray, without this window";
+        checked <=> AppData.start-hidden;
+        toggled => { Actions.settings-changed(); }
+    }
+    Rectangle { height: 22px; }
+    Heading { text: "While running"; }
+    SwitchRow {
+        text: "Keep running when closed";
+        details: "Closing the window leaves the app in the tray";
+        checked <=> AppData.hide-on-close;
+        toggled => { Actions.settings-changed(); }
+    }
+    SwitchRow {
+        text: "Keep colors in place";
+        details: "Applies the profile again after sleep, unlock or a display change";
+        checked <=> AppData.guard-enabled;
+        toggled => { Actions.settings-changed(); }
+    }
+    SwitchRow {
+        text: "Restore Default on quit";
+        details: "Leaves your displays as you validated them";
+        checked <=> AppData.restore-on-exit;
+        toggled => { Actions.settings-changed(); }
+    }
+}
+
+component AboutSection inherits VerticalLayout {
+    spacing: 16px;
+    alignment: start;
+    Rectangle { height: 1px; background: Theme.line; }
+    HorizontalLayout {
+        spacing: 16px;
+        AboutSlint { width: 120px; height: 60px; }
+        Muted { text: "Version " + AppData.version; font-size: Theme.small; vertical-alignment: center; horizontal-stretch: 1; }
+        VerticalLayout {
+            alignment: center;
+            TextButton { text: "Quit app"; clicked => { Actions.quit(); } }
+        }
+    }
+}
+
+export component SettingsPage inherits ScrollView {
+    private property <length> side: max(24px, (self.width - 944px) / 2);
+    HorizontalLayout {
+        padding-top: 24px;
+        padding-bottom: 24px;
+        padding-left: root.side;
+        padding-right: root.side;
+        spacing: root.width < 900px ? 32px : 64px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            preferred-width: 0px;
+            spacing: 30px;
+            alignment: start;
+            DisplaysSection { }
+            DefaultSection { }
+            FilesSection { }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            preferred-width: 0px;
+            spacing: 26px;
+            alignment: start;
+            SwitchesSection { }
+            AboutSection { }
+        }
+    }
+}

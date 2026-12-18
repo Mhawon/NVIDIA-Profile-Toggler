@@ -1,0 +1,602 @@
+import { Theme } from "theme.slint";
+
+export enum ButtonKind { primary, secondary, quiet, danger }
+
+/// Anything clickable: mouse, keyboard (Tab, then Enter or Space) and screen readers.
+/// The focus ring only shows for keyboard focus.
+component Pressable {
+    in property <bool> enabled: true;
+    in property <string> label;
+    in property <length> ring-radius: 8px;
+    out property <bool> hover: touch.has-hover;
+    callback clicked();
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    forward-focus: scope;
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        @children
+    }
+    scope := FocusScope {
+        width: 0px;
+        height: 0px;
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == " " {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    if scope.has-focus: Rectangle {
+        x: -3px;
+        y: -3px;
+        width: root.width + 6px;
+        height: root.height + 6px;
+        border-width: 2px;
+        border-color: Theme.strong;
+        border-radius: root.ring-radius;
+    }
+}
+
+export component TextButton inherits Pressable {
+    in property <string> text;
+    in property <ButtonKind> kind: secondary;
+    in property <length> font-size: Theme.body;
+    in property <length> side: kind == ButtonKind.quiet ? 10px : kind == ButtonKind.danger ? 0px : 16px;
+    private property <bool> bare: kind == ButtonKind.quiet || kind == ButtonKind.danger;
+    label: text;
+    min-width: caption.preferred-width + 2 * side;
+    preferred-width: self.min-width;
+    height: 36px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    Rectangle {
+        border-radius: 6px;
+        opacity: root.enabled ? 1 : 0.5;
+        background: root.kind == ButtonKind.primary ? (root.hover ? #ffffff : Theme.strong)
+            : root.bare ? (root.hover && root.kind == ButtonKind.quiet ? Theme.control : transparent)
+            : (root.hover ? Theme.control-hover : Theme.control);
+        caption := Text {
+            text: root.text;
+            font-size: root.font-size;
+            font-weight: root.kind == ButtonKind.primary ? 600 : 500;
+            color: root.kind == ButtonKind.primary ? Theme.on-strong
+                : root.kind == ButtonKind.danger ? (root.hover ? #ffd0c9 : Theme.danger)
+                : root.kind == ButtonKind.quiet ? Theme.muted : Theme.strong;
+        }
+    }
+}
+
+export component Tab inherits Pressable {
+    in property <string> text;
+    in property <bool> selected;
+    label: text;
+    accessible-role: tab;
+    accessible-item-selected: root.selected;
+    min-width: caption.preferred-width + 28px;
+    preferred-width: self.min-width;
+    height: 34px;
+    horizontal-stretch: 0;
+    Rectangle {
+        border-radius: 6px;
+        background: root.selected ? Theme.control : transparent;
+        caption := Text {
+            text: root.text;
+            font-size: Theme.body;
+            font-weight: 500;
+            color: root.selected || root.hover ? #ffffff : Theme.muted;
+        }
+    }
+}
+
+/// One choice among a few, all visible.
+export component Segmented inherits Rectangle {
+    in property <[string]> options;
+    in property <int> current;
+    callback picked(int);
+    height: 42px;
+    border-radius: 8px;
+    background: Theme.chrome;
+    HorizontalLayout {
+        padding: 4px;
+        spacing: 4px;
+        for option[i] in root.options: Pressable {
+            label: option;
+            accessible-role: radio-button;
+            accessible-checkable: true;
+            accessible-checked: i == root.current;
+            min-width: caption.preferred-width + 24px;
+            horizontal-stretch: 1;
+            clicked => { root.picked(i); }
+            Rectangle {
+                border-radius: 5px;
+                background: i == root.current ? Theme.strong : parent.hover ? Theme.control : transparent;
+                caption := Text {
+                    text: option;
+                    font-size: Theme.body;
+                    font-weight: 500;
+                    color: i == root.current ? Theme.on-strong : Theme.text;
+                }
+            }
+        }
+    }
+}
+
+export component Body inherits Text {
+    font-size: Theme.body;
+    color: Theme.text;
+    wrap: word-wrap;
+}
+
+export component Muted inherits Text {
+    font-size: Theme.body;
+    color: Theme.muted;
+    wrap: word-wrap;
+}
+
+export component Heading inherits Text {
+    font-size: Theme.heading;
+    font-weight: 600;
+    color: Theme.text;
+    accessible-role: text;
+}
+
+export component Keycaps inherits HorizontalLayout {
+    in property <[string]> keys;
+    in property <bool> large;
+    spacing: 5px;
+    alignment: start;
+    accessible-role: none;
+    for key in root.keys: VerticalLayout {
+        alignment: center;
+        Rectangle {
+            width: caption.preferred-width + (root.large ? 28px : 16px);
+            height: root.large ? 40px : 26px;
+            border-radius: 5px;
+            background: #151515;
+            Rectangle {
+                y: 0;
+                height: parent.height - 2px;
+                border-radius: 5px;
+                background: #404040;
+                caption := Text {
+                    text: key;
+                    font-size: root.large ? 18px : Theme.small;
+                    font-weight: 500;
+                    color: Theme.strong;
+                }
+            }
+        }
+    }
+}
+
+export component Banner inherits Rectangle {
+    in property <string> text;
+    in property <bool> error;
+    in property <bool> closable: true;
+    callback dismissed();
+    border-radius: 6px;
+    background: Theme.panel;
+    vertical-stretch: 0;
+    HorizontalLayout {
+        padding: 10px;
+        padding-left: 14px;
+        spacing: 10px;
+        Text {
+            text: root.text;
+            font-size: Theme.body;
+            color: root.error ? Theme.warning : Theme.text;
+            wrap: word-wrap;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        if root.closable: VerticalLayout {
+            alignment: center;
+            TextButton {
+                text: "Dismiss";
+                kind: quiet;
+                clicked => { root.dismissed(); }
+            }
+        }
+    }
+}
+
+export component Field inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> placeholder;
+    in property <string> label;
+    height: 40px;
+    min-width: 120px;
+    border-radius: 6px;
+    border-width: input.has-focus ? 2px : 1px;
+    border-color: input.has-focus ? Theme.strong : Theme.outline;
+    background: Theme.chrome;
+    clip: true;
+    forward-focus: input;
+    if input.text == "": Text {
+        x: 12px;
+        width: parent.width - 24px;
+        text: root.placeholder;
+        font-size: 16px;
+        color: #989898;
+        overflow: elide;
+    }
+    input := TextInput {
+        x: 12px;
+        width: parent.width - 24px;
+        height: 100%;
+        single-line: true;
+        vertical-alignment: center;
+        font-size: 16px;
+        font-weight: 500;
+        color: Theme.text;
+        selection-background-color: #6a6a6a;
+        selection-foreground-color: #ffffff;
+        accessible-role: text-input;
+        accessible-label: root.label;
+        accessible-placeholder-text: root.placeholder;
+    }
+}
+
+/// A slider with a mark at its neutral value; double-click goes back to it.
+export component ValueSlider {
+    in property <string> label;
+    in property <string> shown;
+    in property <float> minimum;
+    in property <float> maximum;
+    in property <float> step: 1;
+    in property <float> neutral;
+    in-out property <float> value;
+    callback moved();
+
+    private property <length> knob: 18px;
+    private property <length> travel: bar.width - knob;
+    function put(wanted: float) {
+        root.value = max(minimum, min(maximum, minimum + round((wanted - minimum) / step) * step));
+        root.moved();
+    }
+
+    height: 48px;
+    min-width: 160px;
+    vertical-stretch: 0;
+    accessible-role: slider;
+    accessible-label: label;
+    accessible-value: shown;
+    accessible-value-minimum: minimum;
+    accessible-value-maximum: maximum;
+    accessible-value-step: step;
+    accessible-action-increment => { put(value + step); }
+    accessible-action-decrement => { put(value - step); }
+    accessible-action-set-value(v) => { if v.is-float() { put(v.to-float()); } }
+    forward-focus: scope;
+
+    Text { x: 0; y: 0; text: root.label; font-size: Theme.body; font-weight: 500; color: Theme.text; }
+    Text {
+        x: parent.width - self.width;
+        y: 0;
+        text: root.shown;
+        font-size: Theme.body;
+        font-weight: 600;
+        color: Theme.strong;
+    }
+    bar := Rectangle {
+        x: 0;
+        y: 20px;
+        height: 28px;
+        Rectangle { height: 4px; border-radius: 2px; background: Theme.track; }
+        Rectangle {
+            x: root.knob / 2 - 1px + root.travel * (root.neutral - root.minimum) / (root.maximum - root.minimum);
+            width: 2px;
+            height: 14px;
+            background: #8a8a8a;
+        }
+        Rectangle {
+            x: root.travel * (root.value - root.minimum) / (root.maximum - root.minimum);
+            width: root.knob;
+            height: root.knob;
+            border-radius: root.knob / 2;
+            background: touch.has-hover || touch.pressed ? #ffffff : Theme.strong;
+            border-width: scope.has-focus ? 3px : 0px;
+            border-color: Theme.window;
+            if scope.has-focus: Rectangle {
+                width: parent.width + 6px;
+                height: parent.height + 6px;
+                border-radius: self.width / 2;
+                border-width: 2px;
+                border-color: Theme.strong;
+            }
+        }
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            function follow() {
+                root.put(root.minimum + (self.mouse-x - root.knob / 2) / root.travel * (root.maximum - root.minimum));
+            }
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.down && event.button == PointerEventButton.left { self.follow(); }
+            }
+            moved => { if self.pressed { self.follow(); } }
+            double-clicked => { root.put(root.neutral); }
+        }
+        scope := FocusScope {
+            width: 0px;
+            height: 0px;
+            focus-on-click: false;
+            key-pressed(event) => {
+                if event.text == Key.LeftArrow || event.text == Key.DownArrow { root.put(root.value - root.step); return accept; }
+                if event.text == Key.RightArrow || event.text == Key.UpArrow { root.put(root.value + root.step); return accept; }
+                if event.text == Key.Home { root.put(root.minimum); return accept; }
+                if event.text == Key.End { root.put(root.maximum); return accept; }
+                return reject;
+            }
+        }
+    }
+}
+
+export component Check inherits Pressable {
+    in property <string> text;
+    in-out property <bool> checked;
+    callback toggled(bool);
+    label: text;
+    accessible-role: checkbox;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    height: 30px;
+    min-width: 60px;
+    preferred-width: caption.preferred-width + 28px;
+    clicked => {
+        root.checked = !root.checked;
+        root.toggled(root.checked);
+    }
+    Rectangle {
+        x: 0;
+        width: 18px;
+        height: 18px;
+        border-radius: 4px;
+        background: root.checked ? Theme.strong : transparent;
+        border-width: root.checked ? 0px : 1.5px;
+        border-color: root.hover ? Theme.strong : Theme.outline;
+        if root.checked: Path {
+            width: 18px;
+            height: 18px;
+            viewbox-width: 18;
+            viewbox-height: 18;
+            commands: "M 4.5 9.3 L 7.7 12.4 L 13.5 5.8";
+            stroke: Theme.on-strong;
+            stroke-width: 2px;
+        }
+    }
+    caption := Text {
+        x: 28px;
+        width: parent.width - 28px;
+        text: root.text;
+        font-size: Theme.body;
+        font-weight: 500;
+        color: Theme.text;
+        overflow: elide;
+    }
+}
+
+export component SwitchRow inherits Pressable {
+    in property <string> text;
+    in property <string> details;
+    in-out property <bool> checked;
+    callback toggled();
+    label: text;
+    accessible-role: switch;
+    accessible-description: details;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    min-height: texts.preferred-height;
+    min-width: 220px;
+    vertical-stretch: 0;
+    clicked => {
+        root.checked = !root.checked;
+        root.toggled();
+    }
+    texts := VerticalLayout {
+        x: 0;
+        width: parent.width - 56px;
+        padding-top: 9px;
+        padding-bottom: 9px;
+        Text { text: root.text; font-size: Theme.body; font-weight: 500; color: Theme.text; }
+        Muted { text: root.details; font-size: Theme.small; }
+    }
+    Rectangle {
+        x: parent.width - self.width;
+        width: 40px;
+        height: 22px;
+        border-radius: 11px;
+        background: root.checked ? Theme.strong : Theme.track;
+        Rectangle {
+            x: root.checked ? 21px : 3px;
+            width: 16px;
+            height: 16px;
+            border-radius: 8px;
+            background: root.checked ? Theme.window : Theme.strong;
+            animate x { duration: 120ms; easing: ease-out; }
+        }
+    }
+}
+
+/// The sample scene, filling its box. Keeps the ground in view when the box is wide.
+export component Scene inherits Rectangle {
+    in property <image> source;
+    clip: true;
+    private property <float> zoom: max(
+        self.width / 1px / max(1, source.width),
+        self.height / 1px / max(1, source.height));
+    Image {
+        source: root.source;
+        width: root.source.width * root.zoom * 1px;
+        height: root.source.height * root.zoom * 1px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) * 0.8;
+        image-fit: fill;
+    }
+}
+
+component Plate inherits Rectangle {
+    in property <string> text;
+    in property <length> limit;
+    width: min(caption.preferred-width + 20px, limit);
+    height: 28px;
+    border-radius: 5px;
+    background: Theme.chrome;
+    caption := Text {
+        x: 10px;
+        width: parent.width - 20px;
+        text: root.text;
+        font-size: Theme.small;
+        font-weight: 500;
+        color: Theme.strong;
+        overflow: elide;
+    }
+}
+
+/// Two versions of one picture, with a divider to drag.
+export component Compare inherits Rectangle {
+    in property <image> before;
+    in property <image> after;
+    in property <string> before-name;
+    in property <string> after-name;
+    /// Show the whole picture (screen copies) instead of filling the box (sample scene).
+    in property <bool> whole;
+    in property <bool> split: true;
+    private property <float> position: 0.5;
+    private property <length> at: round(self.width * position / 1px) * 1px;
+
+    background: Theme.well;
+    clip: true;
+
+    if root.split: Rectangle {
+        accessible-role: slider;
+        accessible-label: "Compare " + root.before-name + " with " + root.after-name;
+        accessible-value: round(root.position * 100);
+        accessible-value-minimum: 0;
+        accessible-value-maximum: 100;
+        accessible-action-increment => { root.position = min(1, root.position + 0.05); }
+        accessible-action-decrement => { root.position = max(0, root.position - 0.05); }
+    }
+    if !root.whole: Scene { width: 100%; height: 100%; source: root.before; }
+    if root.whole: Image { width: 100%; height: 100%; source: root.before; image-fit: contain; }
+    if root.split: Rectangle {
+        x: root.at;
+        y: 0;
+        width: root.width - root.at;
+        height: 100%;
+        clip: true;
+        if !root.whole: Scene { x: -root.at; width: root.width; height: root.height; source: root.after; }
+        if root.whole: Image { x: -root.at; width: root.width; height: root.height; source: root.after; image-fit: contain; }
+    }
+    if root.split: Rectangle {
+        x: root.at - (scope.has-focus ? 2px : 1px);
+        width: scope.has-focus ? 4px : 2px;
+        background: Theme.strong;
+    }
+    if root.split: Plate {
+        x: 14px;
+        y: parent.height - self.height - 14px;
+        limit: root.width / 2 - 20px;
+        text: root.before-name;
+    }
+    if root.split: Plate {
+        x: parent.width - self.width - 14px;
+        y: parent.height - self.height - 14px;
+        limit: root.width / 2 - 20px;
+        text: root.after-name;
+    }
+    scope := FocusScope {
+        width: 0px;
+        height: 0px;
+        enabled: root.split;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == Key.LeftArrow { root.position = max(0, root.position - 0.05); return accept; }
+            if event.text == Key.RightArrow { root.position = min(1, root.position + 0.05); return accept; }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.split;
+        mouse-cursor: ew-resize;
+        function follow() { root.position = max(0, min(1, self.mouse-x / self.width)); }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left { self.follow(); }
+        }
+        moved => { if self.pressed { self.follow(); } }
+    }
+}
+
+/// A profile as a picture: the sample scene seen through it.
+export component ProfileTile inherits Pressable {
+    in property <image> picture;
+    in property <string> name;
+    in property <string> note;
+    in property <bool> selected;
+    /// Position in a cycle; 0 for none.
+    in property <int> rank;
+    in property <length> picture-height: 106px;
+    label: name;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+    ring-radius: 9px;
+    height: picture-height + 32px;
+    min-width: 90px;
+    vertical-stretch: 0;
+    Scene {
+        x: 0;
+        y: 0;
+        height: root.picture-height;
+        border-radius: 4px;
+        source: root.picture;
+        if root.rank > 0: Rectangle {
+            x: 6px;
+            y: 6px;
+            width: 22px;
+            height: 22px;
+            border-radius: 11px;
+            background: Theme.strong;
+            Text { text: root.rank; font-size: Theme.small; font-weight: 600; color: Theme.on-strong; }
+        }
+    }
+    Rectangle {
+        x: -4px;
+        y: -4px;
+        width: parent.width + 8px;
+        height: root.picture-height + 8px;
+        border-radius: 8px;
+        border-width: 2px;
+        border-color: root.selected ? Theme.strong : root.hover ? Theme.outline : transparent;
+    }
+    HorizontalLayout {
+        x: 0;
+        y: root.picture-height + 6px;
+        width: parent.width;
+        height: 26px;
+        spacing: 6px;
+        Text {
+            text: root.name;
+            font-size: Theme.body;
+            font-weight: root.selected ? 600 : 500;
+            color: root.selected ? #ffffff : Theme.text;
+            overflow: elide;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        if root.note != "": Text {
+            text: root.note;
+            font-size: Theme.small;
+            color: Theme.muted;
+            vertical-alignment: center;
+        }
+    }
+}

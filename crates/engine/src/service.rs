@@ -134,6 +134,8 @@ pub struct Status {
     pub displays: Vec<DisplayInfo>,
     pub settings: Settings,
     pub has_default: bool,
+    /// The validated default, to picture it.
+    pub baseline: Option<Baseline>,
     pub needs_setup: bool,
     /// Present while the setup screen is open.
     pub setup: Option<Vec<DisplaySnapshot>>,
@@ -868,6 +870,7 @@ impl<B: ColorBackend, H: Hooks> Service<B, H> {
             displays: self.engine.displays().to_vec(),
             settings: config.settings.clone(),
             has_default: self.engine.baseline().is_some(),
+            baseline: self.engine.baseline().cloned(),
             needs_setup: self.engine.needs_setup(),
             setup: self.setup.clone(),
             problems: self.problems.clone(),

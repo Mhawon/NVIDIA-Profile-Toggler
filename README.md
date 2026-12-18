@@ -3,8 +3,8 @@
 Switch display color profiles — NVIDIA digital vibrance, brightness, contrast and gamma — with global hotkeys.
 
 > **Status: early development.** This is a ground-up rewrite in Rust of the original C#/Avalonia app
-> (kept on the [`legacy-csharp`](../../src/branch/legacy-csharp) branch). Display detection and the
-> app is usable: tray, global hotkeys, Default setup, profile and hotkey editors. Packaging is next.
+> (kept on the [`legacy-csharp`](../../src/branch/legacy-csharp) branch). The app is
+> usable: tray, global hotkeys, Default setup, profile and hotkey editors. Packaging is next.
 
 ## Goals
 
@@ -21,8 +21,9 @@ Switch display color profiles — NVIDIA digital vibrance, brightness, contrast 
 On first start, the setup shows what your displays use now: validate it as your **Default**
 (or pick the driver defaults). Then use the hotkeys or the tray menu to switch profiles.
 
-Create and edit profiles from the window: sliders with a simulated preview on a small
-copy of your screen (or, with *Live preview*, on the screen itself), the resulting curve, and the
+The window shows one sample scene through each profile: click a picture to apply it, and drag the
+divider to compare it with Default. The editor previews your changes on a small copy of your screen
+or on the sample scene (or, with *Try on the real screen*, on the screen itself), and sets the
 displays the profile applies to. Hotkeys are recorded by pressing them, and can
 switch to a profile, toggle between two, cycle through several, or reset to Default.
 
@@ -80,6 +81,14 @@ scripts/build-release.sh
 The script puts the executable in `dist/`, then deletes `target/`, which grows to several GB.
 Use `scripts/build-release.sh --keep-cache` to keep it and make the next build faster.
 
+The window can be rendered to PNG files on any platform, with made-up data:
+
+```sh
+cargo run -p nvidia-profile-toggler --example screens -- <folder> [width height scale]
+```
+
+`scripts/make-assets.py` generates the sample scene and the icon.
+
 ## Layout
 
 | Crate | Purpose |
@@ -93,3 +102,4 @@ Use `scripts/build-release.sh --keep-cache` to keep it and make the next build f
 ## License
 
 MIT — see [LICENSE](LICENSE). The UI is built with [Slint](https://slint.dev) under its royalty-free license.
+The bundled font, Hanken Grotesk, is under the [SIL Open Font License](assets/fonts/OFL.txt).

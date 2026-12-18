@@ -15,19 +15,17 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Result;
-use npt_core::{DEFAULT_PROFILE, Hotkey, Settings};
-use npt_display::apply::RAMP_TOLERANCE;
+use npt_core::{Hotkey, Settings};
 use npt_display::windows::WindowsBackend;
-use npt_display::{ColorMode, DisplayInfo};
-use npt_engine::DisplaySnapshot;
 use npt_engine::service::{self, Command, DefaultChoice, Files, Hooks, ServiceHandle, Status};
 use npt_platform::paths::AppPaths;
 use npt_platform::windows::{autostart, shell};
 use npt_platform::{SingleInstance, SystemEvent, SystemEvents};
-use slint::{ComponentHandle, ModelRc, VecModel};
+use slint::ComponentHandle;
 
+use crate::scene::Gallery;
 use crate::tray::{Tray, TrayAction};
-use crate::{DisplayRow, HotkeyRow, MainWindow, ProfileRow, VERSION};
+use crate::{Actions, AppData, HotkeyForm, MainWindow, Page, ProfileForm, VERSION, view};
 
 /// Longest wait for the default to be restored when quitting.
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
@@ -46,6 +44,12 @@ struct App {
     editor: editors::Editor,
     /// Simulated preview thread, started when first needed.
     preview: Option<preview::Preview>,
+    /// The sample scene through each profile, created when the window is first shown.
+    gallery: Option<Gallery>,
+    /// GDI name of the display the pictures were made for.
+    shown_on: Option<String>,
+    /// The status message was dismissed, or left behind by going to another page.
+    message_seen: bool,
 }
 
 thread_local! {
@@ -128,8 +132,9 @@ pub fn run(background: bool) -> Result<()> {
     };
 
     let window = MainWindow::new()?;
-    window.set_version(VERSION.into());
+    window.global::<AppData>().set_version(VERSION.into());
     connect_callbacks(&window, &service);
+    style_title_bar(&window);
 
     let tray = {
         let service = service.clone();
@@ -162,6 +167,9 @@ pub fn run(background: bool) -> Result<()> {
             status: Status::default(),
             editor: editors::Editor::None,
             preview: None,
+            gallery: None,
+            shown_on: None,
+            message_seen: false,
         });
     });
 
@@ -197,29 +205,33 @@ pub fn run(background: bool) -> Result<()> {
 }
 
 fn connect_callbacks(window: &MainWindow, service: &ServiceHandle) {
+    let actions = window.global::<Actions>();
     let s = service.clone();
-    window.on_apply(move |id| s.send(Command::Apply(id.into())));
+    actions.on_apply(move |id| {
+        // The same problem again must show again.
+        with_app(|app| app.message_seen = false);
+        s.send(Command::Apply(id.into()));
+    });
     let s = service.clone();
-    window.on_begin_setup(move || s.send(Command::BeginSetup));
+    actions.on_begin_setup(move || s.send(Command::BeginSetup));
     let s = service.clone();
-    window.on_use_current(move || s.send(Command::ValidateDefault(DefaultChoice::Current)));
+    actions.on_use_current(move || s.send(Command::ValidateDefault(DefaultChoice::Current)));
     let s = service.clone();
-    window.on_use_driver_defaults(move || {
+    actions.on_use_driver_defaults(move || {
         s.send(Command::ValidateDefault(DefaultChoice::DriverDefaults));
     });
     let s = service.clone();
-    window.on_cancel_setup(move || s.send(Command::CancelSetup));
-    window.on_dismiss_message(|| with_app(|app| app.window.set_message("".into())));
-    window.on_settings_changed(|| with_app(App::send_settings));
-    window.on_edit_config(|| {
+    actions.on_cancel_setup(move || s.send(Command::CancelSetup));
+    actions.on_dismiss_message(|| with_app(App::dismiss_message));
+    actions.on_settings_changed(|| with_app(App::send_settings));
+    actions.on_edit_config(|| {
         with_app(|app| {
             if let Err(err) = shell::edit_text_file(&app.paths.config) {
-                app.window
-                    .set_message(format!("Cannot open the config file: {err:#}").into());
+                app.set_message(&format!("Cannot open the config file: {err:#}"));
             }
         });
     });
-    window.on_open_data_folder(|| {
+    actions.on_open_data_folder(|| {
         with_app(|app| {
             let folder = app
                 .paths
@@ -228,63 +240,41 @@ fn connect_callbacks(window: &MainWindow, service: &ServiceHandle) {
                 .map(PathBuf::from)
                 .unwrap_or_default();
             if let Err(err) = shell::open_folder(&folder) {
-                app.window
-                    .set_message(format!("Cannot open the folder: {err:#}").into());
+                app.set_message(&format!("Cannot open the folder: {err:#}"));
             }
         });
     });
-    window.on_edit_profile(|id| {
-        with_app(|app| app.open_profile_editor(Some(id.into())));
-    });
-    window.on_new_profile(|| {
-        with_app(|app| app.open_profile_editor(None));
-    });
-    window.on_pe_changed(|| {
-        with_app(App::on_profile_changed);
-    });
-    window.on_pe_display_toggled(|index, on| {
+    actions.on_show_report(|| with_app(|app| app.show_report()));
+    actions.on_go(|page| with_app(|app| app.go(page)));
+    actions.on_edit_profile(|id| with_app(|app| app.open_profile_editor(Some(id.into()))));
+    actions.on_new_profile(|| with_app(|app| app.open_profile_editor(None)));
+    actions.on_edit_hotkey(|index| with_app(|app| app.open_hotkey_editor(Some(index as usize))));
+    actions.on_new_hotkey(|| with_app(|app| app.open_hotkey_editor(None)));
+    actions.on_quit(quit);
+
+    let form = window.global::<ProfileForm>();
+    form.on_changed(|| with_app(App::on_profile_changed));
+    form.on_display_toggled(|index, on| {
         with_app(|app| app.on_profile_display_toggled(index as usize, on));
     });
-    window.on_pe_neutral(|| {
-        with_app(App::neutral_profile);
-    });
-    window.on_pe_save(|| {
-        with_app(App::save_profile);
-    });
-    window.on_pe_delete(|| {
-        with_app(App::delete_profile);
-    });
-    window.on_pe_cancel(|| {
-        with_app(App::close_editor);
-    });
-    window.on_edit_hotkey(|index| {
-        with_app(|app| app.open_hotkey_editor(Some(index as usize)));
-    });
-    window.on_new_hotkey(|| {
-        with_app(|app| app.open_hotkey_editor(None));
-    });
-    window.on_he_start_capture(|| {
-        with_app(App::start_capture);
-    });
-    window.on_he_cycle_toggled(|index, on| {
-        with_app(|app| app.on_cycle_toggled(index as usize, on));
-    });
-    window.on_he_save(|| {
-        with_app(App::save_hotkey);
-    });
-    window.on_he_delete(|| {
-        with_app(App::delete_hotkey);
-    });
-    window.on_he_cancel(|| {
-        with_app(App::close_editor);
-    });
+    form.on_neutral(|| with_app(App::neutral_profile));
+    form.on_save(|| with_app(App::save_profile));
+    form.on_delete(|| with_app(App::delete_profile));
+    form.on_cancel(|| with_app(App::close_editor));
+
+    let form = window.global::<HotkeyForm>();
+    form.on_start_capture(|| with_app(App::start_capture));
+    form.on_action_picked(|index| with_app(|app| app.on_action_picked(index)));
+    form.on_profile_picked(|index| with_app(|app| app.on_profile_picked(index as usize)));
+    form.on_save(|| with_app(App::save_hotkey));
+    form.on_delete(|| with_app(App::delete_hotkey));
+    form.on_cancel(|| with_app(App::close_editor));
     {
         use slint::winit_030::{EventResult, WinitWindowAccessor};
         window.window().on_winit_window_event(|_, event| {
             try_with_app(|app| app.on_window_event(event)).unwrap_or(EventResult::Propagate)
         });
     }
-    window.on_quit_requested(quit);
     window.window().on_close_requested(|| {
         let mut hide = true;
         with_app(|app| {
@@ -299,6 +289,30 @@ fn connect_callbacks(window: &MainWindow, service: &ServiceHandle) {
             slint::CloseRequestResponse::HideWindow
         }
     });
+}
+
+/// Matches the native title bar to the window (Windows 11; Windows 10 only gets it dark).
+fn style_title_bar(window: &MainWindow) {
+    use slint::winit_030::WinitWindowAccessor;
+    use slint::winit_030::winit::platform::windows::{Color, WindowExtWindows};
+    let weak = window.as_weak();
+    let result = slint::spawn_local(async move {
+        let Some(window) = weak.upgrade() else {
+            return;
+        };
+        match window.window().winit_window().await {
+            Ok(w) => {
+                let chrome = Color::from_rgb(0x1b, 0x1b, 0x1b);
+                w.set_title_background_color(Some(chrome));
+                w.set_title_text_color(Color::from_rgb(0xc4, 0xc4, 0xc4));
+                w.set_border_color(Some(Color::from_rgb(0x38, 0x38, 0x38)));
+            }
+            Err(err) => tracing::debug!("title bar not styled: {err}"),
+        }
+    });
+    if let Err(err) = result {
+        tracing::debug!("title bar not styled: {err}");
+    }
 }
 
 fn on_tray_action(action: TrayAction, service: &ServiceHandle) {
@@ -331,6 +345,7 @@ fn quit() {
 
 impl App {
     fn show(&mut self) {
+        self.refresh();
         if let Err(err) = self.window.show() {
             tracing::warn!("cannot show the window: {err}");
         }
@@ -341,8 +356,47 @@ impl App {
         });
     }
 
+    fn set_message(&self, text: &str) {
+        self.window.global::<AppData>().set_message(text.into());
+    }
+
+    fn dismiss_message(&mut self) {
+        self.message_seen = true;
+        self.set_message("");
+    }
+
+    fn go(&mut self, page: Page) {
+        self.close_editor();
+        self.dismiss_message();
+        self.window.global::<AppData>().set_page(page);
+    }
+
+    /// Opens the read-only compatibility report in a text editor.
+    fn show_report(&self) {
+        let path = self.paths.logs.join("report.txt");
+        // Queries every display: too slow for the UI thread.
+        let spawned = std::thread::Builder::new()
+            .name("report".into())
+            .spawn(move || {
+                let report = crate::diagnose::run(false);
+                let opened = std::fs::create_dir_all(path.parent().unwrap_or(&path))
+                    .and_then(|()| std::fs::write(&path, report))
+                    .map_err(anyhow::Error::from)
+                    .and_then(|()| shell::edit_text_file(&path));
+                if let Err(err) = opened {
+                    let text = format!("Cannot open the report: {err:#}");
+                    let _ = slint::invoke_from_event_loop(move || {
+                        with_app(|app| app.set_message(&text));
+                    });
+                }
+            });
+        if let Err(err) = spawned {
+            self.set_message(&format!("Cannot create the report: {err}"));
+        }
+    }
+
     fn send_settings(&mut self) {
-        let w = &self.window;
+        let w = self.window.global::<AppData>();
         let mut settings = self.settings.clone();
         settings.start_with_windows = w.get_start_with_windows();
         settings.start_hidden = w.get_start_hidden();
@@ -354,130 +408,48 @@ impl App {
     }
 
     fn update(&mut self, status: &Status) {
-        self.status = status.clone();
-        let w = &self.window;
-        self.settings = status.settings.clone();
-        w.set_active_name(status.active_name.clone().into());
-        w.set_message(status.message.clone().unwrap_or_default().into());
-        w.set_fatal(status.fatal.clone().unwrap_or_default().into());
-        w.set_has_default(status.has_default);
-        w.set_setup_open(status.setup.is_some());
-        if let Some(setup) = &status.setup {
-            w.set_setup_displays(model(setup.iter().map(snapshot_row).collect()));
+        if status.message != self.status.message {
+            self.message_seen = false;
         }
-        w.set_displays(model(status.displays.iter().map(display_row).collect()));
-
-        let mut profiles = vec![ProfileRow {
-            id: DEFAULT_PROFILE.into(),
-            name: "Default".into(),
-            summary: if status.has_default {
-                "Your validated display settings".into()
-            } else {
-                "Not set up yet".into()
-            },
-            active: status.active.as_deref() == Some(DEFAULT_PROFILE),
-        }];
-        profiles.extend(status.profiles.iter().map(|p| ProfileRow {
-            id: p.id.clone().into(),
-            name: p.name.clone().into(),
-            summary: p.summary.clone().into(),
-            active: status.active.as_deref() == Some(p.id.as_str()),
-        }));
-        w.set_profiles(model(profiles));
-        w.set_hotkeys(model(
-            status
-                .hotkeys
-                .iter()
-                .map(|h| HotkeyRow {
-                    keys: h.keys.clone().into(),
-                    action: h.action.clone().into(),
-                    state: match (&h.error, h.pending) {
-                        (Some(e), _) => format!("Unavailable: {e}"),
-                        (None, true) => "Registering…".into(),
-                        (None, false) => "Ready".into(),
-                    }
-                    .into(),
-                    ok: h.error.is_none(),
-                })
-                .collect(),
-        ));
-        w.set_problems(status.problems.join("\n").into());
-
-        let s = &status.settings;
-        w.set_start_with_windows(s.start_with_windows);
-        w.set_start_hidden(s.start_hidden);
-        w.set_hide_on_close(s.hide_on_close);
-        w.set_restore_on_exit(s.restore_default_on_exit);
-        w.set_guard_enabled(s.guard.enabled);
+        self.status = status.clone();
+        self.settings = status.settings.clone();
+        // Switching profiles from a game must not cost anything for a hidden window.
+        if self.window.window().is_visible() {
+            self.refresh();
+        }
 
         if let Some(tray) = &mut self.tray {
             tray.update(status);
         }
 
         if std::mem::take(&mut self.first_status) {
-            let hidden = self.background || s.start_hidden;
+            let hidden = self.background || status.settings.start_hidden;
             if !hidden || status.needs_setup || status.fatal.is_some() || self.tray.is_none() {
                 self.show();
             }
         }
     }
-}
 
-fn model<T: Clone + 'static>(rows: Vec<T>) -> ModelRc<T> {
-    ModelRc::new(VecModel::from(rows))
-}
-
-fn display_row(info: &DisplayInfo) -> DisplayRow {
-    DisplayRow {
-        name: format!(
-            "{}{}",
-            info.name,
-            if info.primary { "  ·  primary" } else { "" }
-        )
-        .into(),
-        details: format!("{}  ·  {}  ·  {}", info.id, info.gdi_name, info.adapter).into(),
-        vibrance: match info.vibrance {
-            Some(r) => format!("Range {}–{}, driver default {}", r.min, r.max, r.default),
-            None => "Not available".into(),
+    /// Shows the latest status in the window.
+    fn refresh(&mut self) {
+        self.shown_on = self.window_display();
+        let gallery = self.gallery.get_or_insert_with(Gallery::new);
+        view::show(
+            &self.window,
+            &self.status,
+            gallery,
+            self.shown_on.as_deref(),
+        );
+        if self.message_seen {
+            self.set_message("");
         }
-        .into(),
-        curve: if info.gamma_ramp {
-            "Adjustable"
-        } else {
-            "Not available"
-        }
-        .into(),
-        mode: color_mode(info.color_mode).into(),
-        notes: info.notes.join("\n").into(),
+        self.refresh_hotkey_editor();
     }
-}
 
-fn snapshot_row(s: &DisplaySnapshot) -> DisplayRow {
-    let mut row = display_row(&s.info);
-    row.vibrance = match (s.vibrance, s.info.vibrance) {
-        (Some(level), Some(r)) if level == r.default => {
-            format!("{level} (the driver default)")
+    /// The pictures depend on the display they are shown on.
+    fn on_window_moved(&mut self) {
+        if self.gallery.is_some() && self.window_display() != self.shown_on {
+            self.refresh();
         }
-        (Some(level), Some(r)) => format!("{level} (driver default is {})", r.default),
-        (Some(level), None) => level.to_string(),
-        (None, _) => "Not available — left untouched".into(),
-    }
-    .into();
-    row.curve = match &s.ramp {
-        Some(ramp) if ramp.distance_from_identity() <= RAMP_TOLERANCE => {
-            "Unmodified (linear)".into()
-        }
-        Some(_) => "Customized (by a calibration tool, the NVIDIA panel or another app) — kept exactly as is".into(),
-        None => "Not available — left untouched".into(),
-    };
-    row
-}
-
-fn color_mode(mode: ColorMode) -> &'static str {
-    match mode {
-        ColorMode::Sdr => "SDR",
-        ColorMode::WideColor => "SDR with Auto Color Management",
-        ColorMode::Hdr => "HDR — color curves have no effect while HDR is on",
-        ColorMode::Unknown => "Unknown",
     }
 }
