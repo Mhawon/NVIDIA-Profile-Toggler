@@ -1,31 +1,64 @@
+<div align="center">
+
+<img src="assets/icon.png" width="96" alt="">
+
 # NVIDIA Profile Toggler
 
-Switch display color profiles — NVIDIA digital vibrance, brightness, contrast and gamma — with global hotkeys.
+Switch your display colors with a hotkey: digital vibrance, brightness, contrast and gamma.
 
-> **Status: early development.** This is a ground-up rewrite in Rust of the original C#/Avalonia app
-> (kept on the [`legacy-csharp`](../../src/branch/legacy-csharp) branch). The app is
-> usable: tray, global hotkeys, Default setup, profile and hotkey editors. Packaging is next.
+**[Download the latest release](../../releases/latest)** · Windows 10/11 · MIT
 
-## Goals
+<img src="docs/screenshots/profiles.png" alt="Main window: a scene split between the Tarkov profile and Default, with the list of profiles below">
 
-- **Instant switching**: settings are applied in-process, with no helper executable and no reset flash.
+</div>
+
+Make one profile per game or per use, then switch between them without opening the NVIDIA Control Panel.
+Your normal colors are saved as **Default** and always brought back.
+
+## Features
+
+- **Instant**: settings are applied in-process, with no helper executable and no reset flash.
+- **Global hotkeys**: switch to a profile, toggle between two, cycle through several, or reset to Default.
+- **Preview before you apply**: compare each profile with Default on a simulated picture, or try it on the real screen.
+- **Per display**: choose which displays each profile applies to.
+- **Default is restored** when you quit, with a reset hotkey, and on the next start after a crash.
 - **Verified**: every change is read back; if Windows or the driver rejects it, you are told why.
-- **Safe**: on first run you validate your current display settings as **Default**; it is restored on exit,
-  on the next start after a crash, and with a reset hotkey. Re-run the setup any time from the settings.
-- **Works on any Windows 10/11 PC**: NVIDIA or not, single or multi-monitor, SDR or HDR. Features a display cannot support are disabled with an explanation.
-- **Anti-cheat friendly**: no injection, no graphics hooks; only the same driver and Windows APIs the NVIDIA Control Panel uses.
-- **Small**: a single executable, no runtime to install, no network access, no telemetry.
+- **Small**: a single executable with a tray icon. No runtime to install, no network access, no telemetry.
+- **No injection, no graphics hooks**: only driver and Windows display APIs.
+
+| Profile editor | Hotkeys |
+|---|---|
+| ![Profile editor with sliders, tone curve and preview](docs/screenshots/editor.png) | ![List of global hotkeys and their actions](docs/screenshots/hotkeys.png) |
+
+## Requirements
+
+Windows 10 or 11, 64-bit. Digital vibrance needs an NVIDIA GPU; brightness, contrast and gamma do not.
+Features a display cannot support are disabled with an explanation.
+
+## Install
+
+1. Download `NVIDIA-Profile-Toggler-2.0.0-win-x64.zip` from the [latest release](../../releases/latest).
+2. Extract it where you want to keep the app.
+3. Run `nvidia-profile-toggler.exe`.
+
+The executable is not code-signed, so Windows SmartScreen may show a warning on first start.
+
+### Coming from version 1
+
+Version 2 is a complete rewrite in Rust of the original C# app, whose code is kept on the
+[`legacy-csharp`](../../tree/legacy-csharp) branch. To import your settings, put your old `config.json`
+next to the new executable before its first start.
 
 ## Usage
 
-On first start, the setup shows what your displays use now: validate it as your **Default**
-(or pick the driver defaults). Then use the hotkeys or the tray menu to switch profiles.
+On first start, the app shows what your displays use now. Save it as your **Default**, or pick neutral colors.
 
-The window shows one sample scene through each profile: click a picture to apply it, and drag the
-divider to compare it with Default. The editor previews your changes on a small copy of your screen
-or on the sample scene (or, with *Try on the real screen*, on the screen itself), and sets the
-displays the profile applies to. Hotkeys are recorded by pressing them, and can
-switch to a profile, toggle between two, cycle through several, or reset to Default.
+![First start: confirm that your screens look normal](docs/screenshots/setup.png)
+
+Then use the hotkeys or the tray menu to switch profiles. In the window, click a picture to apply its
+profile and drag the divider to compare it with Default. Hotkeys are recorded by pressing them.
+
+### Configuration file
 
 Everything is stored in `config.toml` (button *Edit config file*), which can also be edited by
 hand; changes are picked up as soon as the file is saved. For example:
@@ -44,8 +77,7 @@ keys = "Ctrl+F3"
 action = { toggle = ["default", "tarkov"] }   # or { switch = "id" }, { cycle = [...] }, "reset"
 ```
 
-`default` always means your validated Default. The previous app's `config.json`, if placed next to
-the executable, is imported on first start.
+`default` always means your validated Default.
 
 Files: `%APPDATA%\NVIDIA Profile Toggler\config.toml`; Default, session and logs (kept 7 days) in
 `%LOCALAPPDATA%\NVIDIA Profile Toggler`. Put an empty file named `portable` next to the executable

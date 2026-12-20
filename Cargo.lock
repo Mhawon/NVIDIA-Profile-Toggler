@@ -3062,7 +3062,7 @@ dependencies = [
 
 [[package]]
 name = "npt-core"
-version = "0.1.0"
+version = "2.0.0"
 dependencies = [
  "base64",
  "serde",
@@ -3074,7 +3074,7 @@ dependencies = [
 
 [[package]]
 name = "npt-display"
-version = "0.1.0"
+version = "2.0.0"
 dependencies = [
  "npt-core",
  "thiserror 2.0.21",
@@ -3084,7 +3084,7 @@ dependencies = [
 
 [[package]]
 name = "npt-engine"
-version = "0.1.0"
+version = "2.0.0"
 dependencies = [
  "npt-core",
  "npt-display",
@@ -3095,7 +3095,7 @@ dependencies = [
 
 [[package]]
 name = "npt-platform"
-version = "0.1.0"
+version = "2.0.0"
 dependencies = [
  "anyhow",
  "directories",
@@ -3153,7 +3153,7 @@ dependencies = [
 
 [[package]]
 name = "nvidia-profile-toggler"
-version = "0.1.0"
+version = "2.0.0"
 dependencies = [
  "anyhow",
  "embed-resource",
